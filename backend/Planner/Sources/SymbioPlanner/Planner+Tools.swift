@@ -55,6 +55,13 @@ extension Planner {
             for key in ["path", "source"] {
                 if let value = arguments[key] { arguments.set(key, onDiskPath(value, config.allowedDirectories)) }
             }
+            if fileOperations[call.name] != nil {
+                let key = call.name == mkdirTool ? "path" : "destination"
+                if let value = arguments[key] {
+                    arguments.set(key, repairedDestination(
+                        value, source: arguments["source"], userText: state.userText, config.allowedDirectories))
+                }
+            }
 
             if call.name == macosActiveAppTool, let name = state.activeAppName {
                 state.messages.append(["role": "tool", "tool_call_id": .string(call.id), "content": .string(name)])

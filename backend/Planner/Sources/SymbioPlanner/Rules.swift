@@ -136,14 +136,35 @@ func onDiskPath(_ raw: JSON, _ roots: [URL]) -> JSON {
 }
 
 /// A model sometimes copies a Hangul name as loose jamo ("회ᄋㅐ록" for "회의록"). Only for a name
-/// with leftover jamo: the one listed name within two jamo of it, or nil when none or several are.
+/// with leftover jamo: the one listed name within three jamo of it, or nil when none or several are.
 func jamoRepair(_ name: String, _ names: [String]) -> String? {
     let isJamo = { (s: Unicode.Scalar) in (0x1100...0x11FF).contains(s.value) || (0x3130...0x318F).contains(s.value) }
     guard nfc(name).unicodeScalars.contains(where: isJamo) else { return nil }
+    // Digits, marks and the extension must match exactly: only Hangul is repaired, so
+    // "회의록_1월" is never taken for "회의록_2월".
+    let rest = { (s: String) in
+        String(String.UnicodeScalarView(nfc(s).unicodeScalars.filter { !isJamo($0) && !(0xAC00...0xD7A3).contains($0.value) }))
+    }
     let jamo = { (s: String) in Array(s.decomposedStringWithCompatibilityMapping.unicodeScalars) }
     let wanted = jamo(name)
-    let close = names.filter { !$0.hasPrefix(".") && editDistance(jamo($0), wanted, limit: 2) <= 2 }
+    let close = names.filter { !$0.hasPrefix(".") && rest($0) == rest(name) && editDistance(jamo($0), wanted, limit: 3) <= 3 }
     return close.count == 1 ? close[0] : nil
+}
+
+/// A destination or new folder spelled with loose jamo, so a move never writes a broken name. Each
+/// broken part becomes the one close name on disk there, in the request, or (last part) the source's.
+func repairedDestination(_ raw: JSON, source: JSON?, userText: String, _ roots: [URL]) -> JSON {
+    guard let text = raw.stringValue, let root = roots.first(where: { isRelative(text, to: $0.path) }) else { return raw }
+    let parts = text.dropFirst(root.path.count).split(separator: "/").map(String.init)
+    let words = userText.split(whereSeparator: { $0.isWhitespace || $0 == "/" }).map(String.init)
+    var path = root.path
+    for (index, part) in parts.enumerated() {
+        var names = words
+        if safeDir(path, roots), let listed = listDirectory(path) { names += listed.map(nfc) }
+        if index == parts.count - 1, let source = source?.stringValue { names.append(nfc(pathName(source))) }
+        path = pathJoin(path, jamoRepair(part, unique(names)) ?? part)
+    }
+    return .string(path)
 }
 
 /// Levenshtein distance, stopping early once every row is past `limit`.
