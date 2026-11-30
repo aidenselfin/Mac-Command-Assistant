@@ -116,6 +116,16 @@ batch와 journal 기록이 끝나기를 기다린 뒤 창을 닫습니다. 재�
 
 ## 설치
 
+### 빠른 설치 (macOS 15+, Xcode 16+, Node.js)
+
+```bash
+git clone https://github.com/aidenselfin/Mac-Command-Assistant.git symbio && cd symbio && ./setup.sh
+```
+
+처음 실행하면 [Groq 키](https://console.groq.com/keys)를 넣을 파일 위치를 알려 줍니다. 키를 넣고 `./setup.sh`를 다시 실행하면 `~/Applications/Symbio.app`이 설치되고 열립니다.
+처음에는 저장소 안 `voice-action-test` 폴더만 다룹니다. 다른 폴더는 `config.json`의 `allowed_directories`에 추가하세요.
+아래는 손으로 설치할 때의 설명입니다.
+
 저장소 root에서 실행합니다.
 
 ```sh
