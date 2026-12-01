@@ -52,6 +52,14 @@ extension Planner {
             // looking at the arguments the model actually meant.
             var arguments = JSON.object(pairs.filter { !$0.1.isNull })
             if call.name == findFilesTool { arguments = normalizedFindArguments(arguments) }
+            if call.name == deleteTool, let items = arguments["paths"]?.arrayValue {
+                // Only a path the app already listed is repaired; anything else keeps its spelling.
+                arguments.set("paths", .array(items.map { item in
+                    let repaired = onDiskPath(item, config.allowedDirectories)
+                    if state.seenPaths.contains(repaired.stringValue ?? "") { return repaired }
+                    return items.count == 1 ? onlyListedPath(item, unique(state.seenPaths)) ?? item : item
+                }))
+            }
             for key in ["path", "source"] {
                 if let value = arguments[key] { arguments.set(key, onDiskPath(value, config.allowedDirectories)) }
             }
@@ -226,6 +234,8 @@ extension Planner {
             }
         }
         if state.searchRequired && !state.searchCompleted {
+            // "가장 최근 파일 지워줘" is picked by date or size, which only list_files can do.
+            if call.name == listFilesTool && !state.readOnlyCandidateRequest { return nil }
             if call.name != findFilesTool { return "모호한 파일 요청은 local__find_files로 먼저 탐색해야 합니다." }
             let keywords = (arguments["keywords"]?.arrayValue ?? []).map { $0.stringValue ?? $0.dumps() }
             if state.readOnlyCandidateRequest && !keywords.contains(where: { $0.contains("회의록") }) {
@@ -358,6 +368,11 @@ extension Planner {
             if files.count == 1, let path = files[0]["path"]?.stringValue {  // "가장 최근 파일 줘": one pick is a draggable file too
                 state.foundPaths = [path]
             }
+            if destructiveRequest(state.userText), !files.isEmpty {
+                // Listed by the app, like find_files candidates; the approval screen shows the choice.
+                state.searchCompleted = true
+                state.seenPaths += files.compactMap { $0["path"]?.stringValue }
+            }
         } else if contentReadTools.contains(call.name) && state.singleSearchCandidate != nil {
             state.candidateRead = true
         } else if call.name == filesystemWriteTool {
@@ -366,6 +381,9 @@ extension Planner {
         } else if call.name == deleteTool || call.name == convertTool || fileOperations[call.name] != nil {
             state.writeCompleted = true
         }
+        // macOS spells Korean names as loose jamo (NFD), which a model cannot copy back: show the
+        // composed spelling. File contents stay as they are.
+        if !contentResultTools.contains(call.name) { resultText = nfc(resultText) }
         state.messages.append(["role": "tool", "tool_call_id": .string(call.id), "content": .string(resultText)])
         return nil
     }

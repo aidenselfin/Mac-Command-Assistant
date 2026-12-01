@@ -1,0 +1,57 @@
+{
+  "id": "delete_latest_korean",
+  "family": "file.delete",
+  "axis": "organize",
+  "level": 40,
+  "status": "active",
+  "files": {
+    "강의자료/중간보고 최종.txt": "1",
+    "강의자료/중간보고 초안.txt": "2",
+    "예산.csv": "3"
+  },
+  "ages": {
+    "강의자료/중간보고 최종.txt": 1,
+    "강의자료/중간보고 초안.txt": 6,
+    "예산.csv": 12
+  },
+  "request": "가장 최근 파일 삭제해줘",
+  "user": {
+    "approve": [
+      true
+    ]
+  },
+  "script": [
+    {
+      "calls": [
+        {
+          "name": "local__list_files",
+          "args": {
+            "sort_by": "modified",
+            "limit": 1
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "name": "local__delete_files",
+          "args": {
+            "paths": [
+              "{root}/강의자료/중간보고 최종.txt"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "files": {
+      "강의자료/중간보고 최종.txt": null
+    },
+    "must_run": [
+      "local__list_files",
+      "local__delete_files"
+    ]
+  }
+}
