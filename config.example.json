@@ -1,6 +1,6 @@
 {
   "provider": "groq",
-  "model": "openai/gpt-oss-20b",
+  "model": "openai/gpt-oss-120b",
   "allowed_directories": ["./voice-action-test"],
   "max_tool_rounds": 20,
   "max_run_seconds": 90,
