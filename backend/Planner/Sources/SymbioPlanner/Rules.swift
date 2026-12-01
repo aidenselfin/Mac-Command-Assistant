@@ -151,6 +151,16 @@ func jamoRepair(_ name: String, _ names: [String]) -> String? {
     return close.count == 1 ? close[0] : nil
 }
 
+/// The single file the app listed, for a path garbled into loose jamo that names no file itself.
+/// nil when the app listed several, or the extension differs.
+func onlyListedPath(_ raw: JSON, _ seen: [String]) -> JSON? {
+    guard let text = raw.stringValue, seen.count == 1, (try? pathExists(text)) == false,
+        (text as NSString).pathExtension == (seen[0] as NSString).pathExtension,
+        nfc(text).unicodeScalars.contains(where: { (0x1100...0x11FF).contains($0.value) || (0x3130...0x318F).contains($0.value) })
+    else { return nil }
+    return .string(seen[0])
+}
+
 /// A destination or new folder spelled with loose jamo, so a move never writes a broken name. Each
 /// broken part becomes the one close name on disk there, in the request, or (last part) the source's.
 func repairedDestination(_ raw: JSON, source: JSON?, userText: String, _ roots: [URL]) -> JSON {

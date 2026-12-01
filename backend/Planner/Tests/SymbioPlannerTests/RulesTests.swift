@@ -187,6 +187,14 @@ func whichTypedQuestionsAreReallyConfirmations(question: String, refused: Bool) 
     #expect(repairedDestination(outside, source: nil, userText: "회의록", [base]) == outside)
 }
 
+@Test func garbledPathIsTheOneListedFileOnly() {
+    let broken = JSON.string("/no/강ᄋㅢ자료/중간.txt")
+    #expect(onlyListedPath(broken, ["/no/강의자료/중간.txt"])?.stringValue == "/no/강의자료/중간.txt")
+    #expect(onlyListedPath(broken, ["/no/a.txt", "/no/b.txt"]) == nil)
+    #expect(onlyListedPath(broken, ["/no/a.md"]) == nil)
+    #expect(onlyListedPath(.string("/no/다른.txt"), ["/no/a.txt"]) == nil)
+}
+
 @Test func smallHelpersMatchPython() {
     let call = ToolCall("1", "filesystem__read_text_file", #"{"path": "/a", "head": 3}"#)
     #expect(partialRead(call, ToolResult(ok: true, text: "1\n2\n3\n")) == "앞 3줄")

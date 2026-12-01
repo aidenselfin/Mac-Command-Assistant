@@ -115,6 +115,27 @@ private let rwTools = [tool("filesystem__read_text_file"), tool("filesystem__wri
     #expect(gateway.calls.isEmpty)
 }
 
+@Test func latestFileDeleteUsesTheListAndStillAsksApproval() async throws {
+    let config = try makeConfig()
+    let target = config.path("b.md"), other = config.path("a.txt")
+    try writeText("old", other)
+    try writeText("new", target)
+    try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86400)], ofItemAtPath: other)
+    let model = ScriptedModel(turns: [
+        call("local__list_files", ["sort_by": "modified", "limit": 1], id: "l"),
+        call(deleteTool, ["paths": [.string(target)]], id: "d"),
+    ])
+    let pending = try #require(try await makePlanner(config, FakeGateway(tools: []), model).run("가장 최근 파일 지워줘").approval)
+    #expect(pending.targets == [target] && fileExists(target))
+    // A file the list did not show is still refused.
+    let guess = ScriptedModel(turns: [
+        call("local__list_files", ["sort_by": "modified", "limit": 1], id: "l"),
+        call(deleteTool, ["paths": [.string(other)]], id: "d"), turn("지울 수 없습니다."),
+    ])
+    let outcome = try await makePlanner(config, FakeGateway(tools: []), guess).run("가장 최근 파일 지워줘")
+    #expect(outcome.approval == nil && fileExists(other))
+}
+
 @Test func missingJournalBlocksDeletion() async throws {
     let config = try makeConfig()
     let model = ScriptedModel(turns: [
