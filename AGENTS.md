@@ -56,7 +56,7 @@ Symbio: 자연어 명령(글·음성)을 LLM(OpenRouter/Groq/OpenAI)이 고정�
 - 만들기: `symbio-dev vibe worktree --name 작업명` → `../voice-action-AI-worktrees/작업명`에 브랜치 `work/작업명`(기준 `main`).
   `config.json`·`.voice-action/config.env`·`node_modules`는 메인 폴더를 가리키는 링크로 연결된다. 빌드 결과(`.build/`)는 worktree마다 따로 생긴다.
   (`.voice-action/`의 DB와 undo journal은 공유하지 않는다. 앱 실행·live 평가는 메인 폴더에서 한다.)
-- worktree 세션은 자기 브랜치에만 커밋한다. 사용자가 "메인에 병합해"라고 하면 그 세션이 `merge-worktrees` 절차로
+- worktree 세션은 자기 브랜치에만 커밋한다. 점검을 통과해 괜찮다고 판단하거나 사용자가 "메인에 병합해"라고 하면 그 세션이 `merge-worktrees` 절차로
   최신 `main`을 합쳐 점검을 통과시킨 뒤 `main`에 반영하고 worktree·브랜치를 지운다.
 - 시작할 때 `git status --short`로 기존 변경을 확인한다. 남의 변경은 되돌리거나 커밋하지 않는다.
 - 끝낼 때 관련 테스트·린트를 확인한다. 직접 확인하지 않은 UI 동작은 확인했다고 쓰지 않는다.
