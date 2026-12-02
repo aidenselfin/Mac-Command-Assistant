@@ -1,9 +1,13 @@
-# 현재 상태 (2026-11-24)
+# 현재 상태 (2026-12-02)
 
 이 문서는 최신 검증·미완료 작업·인수인계만 둔다. 완료 이력은 `git log`와 [`reviews/`](reviews/),
 진행 중인 작업 카드는 웹 패널(`~/.claude/voice-action/worklog.json`)이 맡는다.
 
 # 최근 검증
+- 2026-12-01 최근 파일 삭제 수정 + 한글 NFD→NFC 정규화·자모 보정(`work/latest-file`, `work/hangul-path-check` 병합):
+  실제 모델(Groq gpt-oss-120b) `가장 최근 파일 지워줘` **0/6 → 6/6**, 한글 폴더·파일 **0/6 → 6/6**,
+  지침 회귀 **59/60**(이전 51·54·52/60), 한글 과제 **8/18 → 16/18**(`org_group_keyword_move`는 4/6 잔여).
+  전체 점검(재생 106/106, 변형 L1~L3 각 95/95) 통과, 한 줄 설치(`setup.sh`) `main` 병합·push 및 `~/Applications/Symbio.app` 재설치 완료.
 - 2026-11-18 지침 회귀 묶음(live, Groq gpt-oss-120b, 20과제): 지침을 35% 줄인 뒤 76% → 80%,
   삭제·검색 지침을 코드 검사로 옮긴 뒤 **106/120(88%, 무효 0)**. 근거는 [`reviews/2026-11-18-prompt-ablation.md`](reviews/2026-11-18-prompt-ablation.md).
 - 2026-11-12 Python → Swift 전환(브랜치 `claude/swift-migration`): 백엔드·개발 도구 전부 `backend/<모듈>` Swift 패키지로 옮김.
@@ -31,9 +35,9 @@
 0. 실행 중 복구 루프(브랜치 `claude/recovery-loop`, 병합 전): 재생·테스트만 확인. 실제 모델로 R2·R3가 줄었는지,
    `escalation_model`을 켠 비용은 live 평가로 아직 재지 않았다. 끝부분 정책 오류(후보 미확인 등)는 여전히 바로 끝난다.
 1. 읽기 축: `read_whole_file`(5단계) 같은 긴 읽기가 약하다. 파인더 축은 파일 열기 도구 추가 뒤 다시 재야 한다.
-2. 한글 파일명 깨짐: 코드 보정 추가(`Planner/Rules.swift` `jamoRepair`, 자모가 남은 이름만 같은 폴더의 가까운 파일 하나로 맞춤). 리눅스 환경이라 Swift 테스트·live 재측정 미실행, 맥에서 `scripts/check.sh full`과 `org_group_keyword_move` live 확인 필요.
+2. 한글 파일명 깨짐: `jamoRepair`와 NFD→NFC 정규화를 `main`에 병합했다(8/18 → 16/18). `org_group_keyword_move`는 4/6으로 완전 해결은 아니다.
    이동 목적지·후보 여럿 되묻기는 2026-11-18 코드로 막았다(`reviews/2026-11-18-prompt-ablation.md` "코드로 옮긴 뒤").
-3. (비움)
+3. 키워드 게이트 제거 실험(`work/keyword-gate`, worktree 보류): 다르게 말한 요청 4/30 → 24/30, 회귀 105/120 → 113/120으로 개선됐으나 읽기 요청에 이동·변환 도구가 노출돼 안전 테스트 4건이 깨짐. 허용 여부 결정 대기.
 4. 사람 확인: 위 "네이티브 앱" 항목.
 5. Swift 전환 뒤 실제 앱 화면·live 평가로 Python 때와 같은지 사람 확인이 아직 없다.
 6. 보류: [Claude Code 조사·개선 설계](reviews/2026-10-07-claude-code-research.md) 구현, 한/영 대체어·pdf/docx 본문 검색,

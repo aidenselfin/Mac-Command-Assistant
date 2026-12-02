@@ -215,7 +215,7 @@ git clone https://github.com/aidenselfin/Mac-Command-Assistant.git symbio && cd 
 npm ci
 ```
 
-백엔드는 `run.sh`가 처음 실행할 때 `swift build`로 만듭니다.
+백엔드는 `./native-preview/run.sh`가 처음 실행할 때 `swift build`로 만듭니다.
 
 (`npm run playwright:install`은 보관된 웹 기능을 다시 켤 때만 필요합니다.)
 
@@ -264,7 +264,7 @@ provider·모델·허용 폴더는 `config.json`과 `.voice-action/config.env`�
 ```json
 {
   "provider": "groq",
-  "model": "openai/gpt-oss-20b",
+  "model": "openai/gpt-oss-120b",
   "allowed_directories": ["./voice-action-test"],
   "max_tool_rounds": 20,
   "max_run_seconds": 90,
@@ -305,7 +305,7 @@ VOICE_ACTION_ESCALATION_MODEL      # 복구가 두 번 실패하면 이어받을
 provider별 기본 모델:
 
 - OpenRouter: `anthropic/claude-sonnet-5.5` (키 `OPENROUTER_API_KEY`, base URL `https://openrouter.ai/api/v1`)
-- Groq: `openai/gpt-oss-20b` (키 `GROQ_API_KEY`, base URL `https://api.groq.com/openai/v1`)
+- Groq: `openai/gpt-oss-120b` (키 `GROQ_API_KEY`, base URL `https://api.groq.com/openai/v1`)
 - OpenAI: `gpt-4o-mini` (키 `OPENAI_API_KEY`)
 
 OpenRouter를 쓰려면 `config.json`에 `"provider": "openrouter"`를 지정합니다. provider만 바꾸면
