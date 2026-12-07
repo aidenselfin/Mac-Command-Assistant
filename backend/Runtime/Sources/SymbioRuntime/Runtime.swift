@@ -162,6 +162,20 @@ public final class RuntimeController: @unchecked Sendable {
 
     public func detach() { lock.withLock { _attachment = nil } }
 
+    /// Clears pending approval/clarification/attachment state and returns to `.idle`
+    /// when a transport reconnect fails before an action can run.
+    public func abortOnTransportFailure() {
+        lock.withLock {
+            _attachment = nil
+            _pending = nil
+            _pendingApproval = nil
+        }
+        if state != .idle {
+            if state != .error { _ = try? transition(.error, "transport_reconnect_failed") }
+            _ = try? transition(.idle, "error_observed")
+        }
+    }
+
     /// Forget the follow-up context so the next command starts a new conversation.
     public func resetConversation() -> Bool {
         lock.withLock {

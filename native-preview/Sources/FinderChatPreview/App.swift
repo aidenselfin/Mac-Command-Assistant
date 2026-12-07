@@ -121,7 +121,7 @@ private struct ChatPanel: View {
                         }
                     }.disabled(!backend.idle)
                     Button("연결 다시 시작", systemImage: "arrow.clockwise") { backend.restart() }
-                        .disabled(backend.state == "STARTING")
+                        .disabled(backend.state == "STARTING" || backend.state == "RESTARTING")
                 } label: { Image(systemName: "ellipsis") }
             }
         }
@@ -175,6 +175,7 @@ private struct ChatPanel: View {
         case "WAITING_APPROVAL": return "승인이 필요해요"
         case "WAITING_USER_INPUT": return "답변이 필요해요"
         case "PLANNING", "RESUMING_PLAN": return "요청을 처리하고 있어요"
+        case "RESTARTING": return "연결 다시 시작 중"
         case "STOPPED": return "연결 종료 · 메뉴에서 다시 시작하세요"
         case "SLEEPING": return "쉬는 중 · 쓰면 바로 깨어나요"
         default: return "연결 준비 중"
@@ -253,20 +254,30 @@ private struct ChatPanel: View {
         .padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
     }
 
-    /// A chip the user drags into any app (Cursor, Slack, Finder …) to drop the found file there.
+    /// A chip the user drags into any app (Cursor, Slack, Finder …) to copy the result file there.
     private func dragChip(_ file: URL) -> some View {
         let duplicateName = backend.dragFiles.filter { $0.lastPathComponent == file.lastPathComponent }.count > 1
         let title = duplicateName
             ? "\(file.deletingLastPathComponent().lastPathComponent)/\(file.lastPathComponent)"
             : file.lastPathComponent
+        let tip = "\(file.path)\n끌어서 Finder·메일·슬랙 등에 복사하세요"
         return HStack(spacing: 8) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 20, height: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.callout).lineLimit(1).truncationMode(.middle)
-                Text("끌어서 다른 앱에 놓기").font(.caption2).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.callout).lineLimit(1).truncationMode(.middle)
+                    Text("끌어서 다른 앱에 복사").font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.forward.app").foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
-            Image(systemName: "arrow.up.forward.app").foregroundStyle(.secondary)
+            .contentShape(Rectangle())
+            .overlay {
+                CopyOnlyDragArea(file: file, toolTip: tip) { missing in
+                    backend.removeDragFile(missing)
+                    backend.append("error", "파일을 찾을 수 없어 칩을 닫았습니다: \(missing.lastPathComponent)")
+                }
+            }
             Button { backend.removeDragFile(file) } label: {
                 Image(systemName: "xmark").font(.caption).foregroundStyle(.secondary)
             }
@@ -274,20 +285,6 @@ private struct ChatPanel: View {
             .help("칩 닫기")
         }
         .padding(10).background(Color.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
-        .onDrag {
-            var info = stat()
-            guard lstat(file.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
-                Task { @MainActor in
-                    backend.removeDragFile(file)
-                    backend.append("error", "파일을 찾을 수 없어 칩을 닫았습니다: \(file.lastPathComponent)")
-                }
-                return NSItemProvider()
-            }
-            let provider = NSItemProvider(object: file as NSURL)
-            provider.suggestedName = file.lastPathComponent
-            return provider
-        }
-        .help("\(file.path)\n끌어서 Finder·메일·슬랙 등에 놓으세요")
     }
 
     private var composer: some View {
@@ -314,7 +311,7 @@ private struct ChatPanel: View {
                     .onDrop(of: [.fileURL], isTargeted: $draft.fieldDropTargeted) { handleDrop($0) }
                 Button(action: submit) { Image(systemName: "arrow.up") }
                     .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
-                    .disabled((!backend.canSubmit && backend.state != "SLEEPING")
+                    .disabled((!backend.canSubmit && !["SLEEPING", "STOPPED"].contains(backend.state))
                               || draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(10)
@@ -328,7 +325,7 @@ private struct ChatPanel: View {
         let raw = draft.text
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if !backend.online, backend.state == "SLEEPING" {
+        if !backend.online, ["SLEEPING", "STOPPED"].contains(backend.state) {
             draft.text = ""
             if let path = droppedPathText(trimmed) {
                 backend.attachFile(path)
@@ -368,7 +365,7 @@ private struct ChatPanel: View {
             return nil
         }
         var info = stat()
-        guard lstat(candidate, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        guard lstat(candidate, &info) == 0 else { return nil }
         return candidate
     }
 
@@ -383,6 +380,37 @@ private struct ChatPanel: View {
             guard response == .OK, let url = panel.url else { return }
             let path = ((url as NSURL).filePathURL ?? url).standardizedFileURL.path
             Task { @MainActor in backend.attachFile(path) }
+        }
+    }
+}
+
+/// Copy-only NSDraggingSource wrapper for in-chat result chips so Finder never moves originals out of allowed folders.
+private struct CopyOnlyDragArea: NSViewRepresentable {
+    let file: URL
+    let toolTip: String
+    let onMissing: @MainActor (URL) -> Void
+    var onDropped: (@MainActor (URL) -> Void)? = nil
+
+    func makeNSView(context: Context) -> FileChip {
+        let view = FileChip(frame: .zero)
+        view.highlightOnHover = false
+        updateNSView(view, context: context)
+        return view
+    }
+
+    func updateNSView(_ view: FileChip, context: Context) {
+        view.file = file
+        view.toolTip = toolTip
+        let missingHandler = onMissing
+        view.onMissing = { missing in
+            Task { @MainActor in missingHandler(missing) }
+        }
+        if let dropHandler = onDropped {
+            view.onDropped = { dropped in
+                Task { @MainActor in dropHandler(dropped) }
+            }
+        } else {
+            view.onDropped = nil
         }
     }
 }

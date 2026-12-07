@@ -71,10 +71,10 @@ final class FileBox {
         chip.toolTip = "\(file.path)\n끌어서 Finder·메일·슬랙 등에 놓으세요"
         // Deferred: the drop callback runs inside the chip's own drag session, which show() replaces.
         chip.onDropped = { [weak self] droppedFile in
-            DispatchQueue.main.async { self?.drop(file: droppedFile) }
+            Task { @MainActor in self?.drop(file: droppedFile) }
         }
         chip.onMissing = { [weak self] missingFile in
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 self?.drop(file: missingFile)
                 Toast.shared.show("error", "파일을 찾을 수 없어 칩을 닫았습니다: \(missingFile.lastPathComponent)")
             }
@@ -115,11 +115,12 @@ final class FileBox {
     }
 }
 
-/// The draggable part of the box: drag starts here and carries the file URL to the target app.
-private final class FileChip: NSView, NSDraggingSource {
+/// The draggable part of a result chip: copy-only drag source shared by FileBox and the chat panel.
+final class FileChip: NSView, NSDraggingSource {
     var file: URL?
-    var onDropped: ((URL) -> Void)?
-    var onMissing: ((URL) -> Void)?
+    var onDropped: (@MainActor (URL) -> Void)?
+    var onMissing: (@MainActor (URL) -> Void)?
+    var highlightOnHover = true
     private var dragOrigin: NSPoint?
     private var isDragging = false
     private static let dragThreshold: CGFloat = 3
@@ -144,7 +145,9 @@ private final class FileChip: NSView, NSDraggingSource {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.12).cgColor
+        if highlightOnHover {
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.12).cgColor
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -170,8 +173,7 @@ private final class FileChip: NSView, NSDraggingSource {
         if let origin = dragOrigin, hypot(current.x - origin.x, current.y - origin.y) < Self.dragThreshold {
             return
         }
-        var info = stat()
-        guard lstat(file.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+        guard Self.isSafeRegularFile(file) else {
             dragOrigin = nil
             onMissing?(file)
             return
@@ -182,6 +184,16 @@ private final class FileChip: NSView, NSDraggingSource {
         icon.size = NSSize(width: 32, height: 32)
         item.setDraggingFrame(NSRect(x: current.x - 16, y: current.y - 16, width: 32, height: 32), contents: icon)
         beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    /// Rejects missing files, non-regular files, and leaf or ancestor symlink swaps via POSIX realpath.
+    private static func isSafeRegularFile(_ file: URL) -> Bool {
+        let path = file.standardizedFileURL.path
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return false }
+        guard let ptr = realpath(path, nil) else { return false }
+        defer { free(ptr) }
+        return String(cString: ptr) == path
     }
 
     func draggingSession(_ session: NSDraggingSession,

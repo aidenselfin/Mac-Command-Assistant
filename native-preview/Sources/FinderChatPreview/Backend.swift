@@ -47,6 +47,8 @@ final class Backend: ObservableObject {
     private var asleep = false
     private var wakeRequested = false
     private var userCancelled = false
+    private var shuttingDown = false
+    private var terminating = false
     private var reattachOnWake: String?
     private var observing = false
     /// Work that arrived while the backend was asleep or starting; runs once it reports a state.
@@ -104,6 +106,7 @@ final class Backend: ObservableObject {
         asleep = false
         wakeRequested = false
         userCancelled = false
+        shuttingDown = false
         if !wasAsleep {
             attachment = nil
             reattachOnWake = nil
@@ -190,10 +193,12 @@ final class Backend: ObservableObject {
                     self.approval = nil
                     self.choices = []
                     self.state = self.asleep ? "SLEEPING" : "STOPPED"
-                    // Woken while shutting down, or stopped by user cancel: restart automatically.
-                    let shouldRestart = (self.asleep && (!self.whenOnline.isEmpty || self.wakeRequested)) || self.userCancelled
+                    // Restart if a wake, queued action, or active cancel requested it (never during app termination).
+                    let shouldRestart = !self.terminating
+                        && (!self.whenOnline.isEmpty || self.wakeRequested || self.userCancelled)
                     self.userCancelled = false
                     self.wakeRequested = false
+                    self.shuttingDown = false
                     if shouldRestart {
                         self.start()
                     } else if !self.asleep {
@@ -207,6 +212,9 @@ final class Backend: ObservableObject {
             input = stdin.fileHandleForWriting
         } catch {
             state = "STOPPED"
+            shuttingDown = false
+            wakeRequested = false
+            whenOnline = []
             append("error", "백엔드를 시작하지 못했습니다. run.sh로 다시 실행해 백엔드(symbio-bridge)를 빌드하세요.")
         }
     }
@@ -224,10 +232,11 @@ final class Backend: ObservableObject {
                 folders = value["folders"] as? [String] ?? []
                 reveal = value["finder_reveal"] as? Bool ?? false
             case "state":
+                guard input != nil, !shuttingDown else { break }
                 state = value["state"] as? String ?? "STARTING"
                 online = true
-                if state == "IDLE" {
-                    userCancelled = false
+                wakeRequested = false
+                if state == "IDLE", !userCancelled {
                     if resetWhenIdle { pending = false; newConversation() }
                 }
                 if canSubmit {
@@ -268,6 +277,7 @@ final class Backend: ObservableObject {
                     let checked = paths.compactMap(offerable)
                     if !checked.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(checked) }
                 }
+                if resetWhenIdle, state == "IDLE", !pending, !userCancelled { newConversation() }
             case "attachment":
                 if let path = value["path"] as? String { attachment = path }
                 else if text.isEmpty { attachment = nil }
@@ -285,7 +295,10 @@ final class Backend: ObservableObject {
                 voiceClip = nil
                 let cancelled = voiceCancelled
                 voiceCancelled = false
-                if cancelled { break }
+                if cancelled {
+                    if resetWhenIdle, state == "IDLE", !pending, !userCancelled { newConversation() }
+                    break
+                }
                 if let problem = value["error"] as? String {
                     append("error", problem)
                 } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -293,6 +306,7 @@ final class Backend: ObservableObject {
                 } else {
                     submit(text)
                 }
+                if resetWhenIdle, state == "IDLE", !pending, !userCancelled { newConversation() }
             case "notice": append("notice", text)
             case "_test" where UITest.active: UITest.handle(value)
             case "stopped":
@@ -311,19 +325,27 @@ final class Backend: ObservableObject {
     /// A regular file inside an allowed folder, not reached through a symlink; anything else is never offered.
     private func offerable(_ path: String) -> URL? {
         guard !path.isEmpty, path.hasPrefix("/") else { return nil }
-        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let standardized = URL(fileURLWithPath: path).standardizedFileURL.path
         var linkInfo = stat()
-        guard lstat(url.path, &linkInfo) == 0, (linkInfo.st_mode & S_IFMT) == S_IFREG else { return nil }
-        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+        guard lstat(standardized, &linkInfo) == 0, (linkInfo.st_mode & S_IFMT) == S_IFREG else { return nil }
+        guard let resolvedPtr = realpath(standardized, nil) else { return nil }
+        defer { free(resolvedPtr) }
+        let resolved = String(cString: resolvedPtr)
         // String comparison matches Unicode NFC/NFD canonically while still rejecting symlinks.
-        guard url.path == resolved.path else { return nil }
+        guard standardized == resolved else { return nil }
         let allowed = folders.contains { raw in
-            let root = URL(fileURLWithPath: raw).resolvingSymlinksInPath().standardizedFileURL.path
+            let root: String
+            if let ptr = realpath(raw, nil) {
+                defer { free(ptr) }
+                root = String(cString: ptr)
+            } else {
+                root = URL(fileURLWithPath: raw).standardizedFileURL.path
+            }
             let prefix = root == "/" ? "/" : (root.hasSuffix("/") ? root : root + "/")
-            return resolved.path.hasPrefix(prefix)
+            return resolved.hasPrefix(prefix)
         }
         guard allowed else { return nil }
-        return resolved
+        return URL(fileURLWithPath: resolved)
     }
 
     func removeDragFile(_ file: URL) {
@@ -372,7 +394,8 @@ final class Backend: ObservableObject {
         approval = nil
         choices = []
         tool = ""
-        state = "STARTING"
+        state = "RESTARTING"
+        session = UUID()  // invalidate stale stdout stream and old terminationHandler
         shutdown { [weak self] in self?.start() }
     }
 
@@ -511,9 +534,12 @@ final class Backend: ObservableObject {
         }
     }
 
-    func shutdown(_ finished: @escaping @MainActor () -> Void) {
+    func shutdown(terminating: Bool = false, _ finished: @escaping @MainActor () -> Void) {
+        self.terminating = terminating
+        shuttingDown = true
         userCancelled = false  // intentional shutdown (sleep, restart, quit) must never auto-restart
-        guard let child = process else { finished(); return }
+        wakeRequested = false
+        guard let child = process else { shuttingDown = false; finished(); return }
         _ = send("shutdown")
         let handle = input
         input = nil
@@ -595,7 +621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         VoiceInput.shared.discard()  // a clip still being recorded must not stay in the temp folder
         guard Backend.shared.running else { return .terminateNow }
-        Backend.shared.shutdown { sender.reply(toApplicationShouldTerminate: true) }
+        Backend.shared.shutdown(terminating: true) { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
 }

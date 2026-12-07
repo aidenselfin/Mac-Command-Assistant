@@ -402,6 +402,7 @@ public actor MCPClient: ManagedMCPClient {
                 return false
             }
             await close()
+            try Task.checkCancellation()
             try await connect()
             await lock.release()
             return true

@@ -175,6 +175,59 @@ private func until(_ condition: () -> Bool) async {
         return
     }
     #expect(errorText.contains("다시 연결하지 못했어요"))
+
+    // R4-P0-2: rejectPending skips MCP, and a reconnect failure during WAITING_APPROVAL cleans up to .idle.
+    let approvalConfig = try makeConfig()
+    let note = approvalConfig.root.appendingPathComponent("note.txt")
+    try Data("x".utf8).write(to: note)
+    let approvalManager = FakeManager(
+        tools: [tool("filesystem__write_file")],
+        reconnectResults: [.success(false), .success(false), .failure(Boom(message: "mcp dead"))]
+    )
+    let approvalModel = ScriptedModel([
+        writeTurn(approvalConfig.path("out1.txt"), "one"),
+        writeTurn(approvalConfig.path("out2.txt"), "two"),
+    ])
+    let (approvalWorker, approvalMsgs) = worker(approvalConfig, approvalManager, approvalModel)
+    approvalWorker.start()
+    _ = await waitFor(approvalMsgs, isState)
+
+    #expect(approvalWorker.submit("out1.txt에 저장해줘"))
+    let (pending1, _) = await waitFor(approvalMsgs, isOutcome)
+    guard case .outcome(.outcome(.approvalRequired))? = pending1 else {
+        Issue.record("expected approvalRequired, got: \(String(describing: pending1))")
+        await approvalWorker.shutdown()
+        return
+    }
+    let beforeReject = approvalManager.ensureCount
+    #expect(approvalWorker.rejectPending())
+    let (rejected, _) = await waitFor(approvalMsgs, isOutcome)
+    guard case .outcome(.outcome(.completed))? = rejected else {
+        Issue.record("expected completed rejection, got: \(String(describing: rejected))")
+        await approvalWorker.shutdown()
+        return
+    }
+    #expect(approvalManager.ensureCount == beforeReject)  // reject skips MCP reconnect
+
+    #expect(approvalWorker.attach(note.path))
+    _ = await waitFor(approvalMsgs, isAttachment)
+    #expect(approvalWorker.submit("out2.txt에 저장해줘"))
+    let (pending2, _) = await waitFor(approvalMsgs, isOutcome)
+    guard case .outcome(.outcome(.approvalRequired))? = pending2 else {
+        Issue.record("expected second approvalRequired, got: \(String(describing: pending2))")
+        await approvalWorker.shutdown()
+        return
+    }
+    #expect(approvalWorker.approvePending())
+    let (approveFailed, approveSeen) = await waitFor(approvalMsgs, isOutcome)
+    await approvalWorker.shutdown()
+    guard case let .outcome(.outcome(.error(approveErr)))? = approveFailed else {
+        Issue.record("expected reconnect error on approve, got: \(String(describing: approveFailed))")
+        return
+    }
+    #expect(approveErr.contains("다시 연결하지 못했어요"))
+    #expect(approveSeen.contains { if case .state(.idle) = $0 { return true }; return false })
+    #expect(approveSeen.contains { if case .attachment(nil, nil) = $0 { return true }; return false })
 }
 
 @Test func workerAttachHandlesSpecialCharsAndRejectsPackageAndMissing() async throws {

@@ -120,7 +120,8 @@ public final class NativeBridge: @unchecked Sendable {  // voice fields behind `
     private let voiceLock = NSLock()
     private var _transcribing = false
     private var voiceCancelled = false
-    public private(set) var voiceTask: Task<Void, Never>?
+    private var _voiceTask: Task<Void, Never>?
+    public var voiceTask: Task<Void, Never>? { voiceLock.withLock { _voiceTask } }
     public var state: RuntimeState?
     public var inFlight = false
     public var approvalID: String?
@@ -199,12 +200,12 @@ public final class NativeBridge: @unchecked Sendable {  // voice fields behind `
         let action = request["action"]?.stringValue
         if action == "shutdown" { return false }
         if action == "cancel" {
-            let wasVoice = voiceLock.withLock {
+            let (wasVoice, runningVoice): (Bool, Task<Void, Never>?) = voiceLock.withLock {
                 if _transcribing { voiceCancelled = true }
-                return _transcribing
+                return (_transcribing, _voiceTask)
             }
             if wasVoice {
-                voiceTask?.cancel()
+                runningVoice?.cancel()
                 return true
             }
             if state == .waitingApproval {
@@ -238,8 +239,8 @@ public final class NativeBridge: @unchecked Sendable {  // voice fields behind `
             voiceLock.withLock {
                 _transcribing = true
                 voiceCancelled = false
+                _voiceTask = Task.detached { [self] in await transcribeClip(clip) }
             }
-            voiceTask = Task.detached { [self] in await transcribeClip(clip) }
             return true
         }
         if action == "submit" {
@@ -418,7 +419,8 @@ public func runBridge(
         }
     }
     sources.forEach { $0.cancel() }
-    if let voice = bridge.voiceTask {  // up to 5 s for the clip to be cleaned up
+    if let voice = bridge.voiceTask {  // cancel immediately and wait up to 5 s for clip cleanup
+        voice.cancel()
         let cleaned = DispatchSemaphore(value: 0)
         Task.detached { await voice.value; cleaned.signal() }
         _ = cleaned.wait(timeout: .now() + 5)
