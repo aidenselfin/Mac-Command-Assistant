@@ -168,6 +168,20 @@ func malformedCommandsDoNotReachTheWorker(_ payload: JSON?) {
     let link = folder.appendingPathComponent("link.md").path
     try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: files[0])
     #expect(offered(completed("저장했어요", changed: [files[0], files[0], link])) == json(files[0..<1]))
+
+    // Special characters, Hangul, spaces are offered; missing paths & folders are filtered out.
+    let special = folder.appendingPathComponent("발표 자료 [최종] & (1).txt").path
+    FileManager.default.createFile(atPath: special, contents: Data("hi".utf8))
+    let missing = folder.appendingPathComponent("지워진파일.txt").path
+    #expect(offered(completed("저장했어요", changed: [special, missing, folder.path, link])) == .array([.string(special)]))
+}
+
+@Test func cancelWhenAlreadyIdleIsSilentlyIgnored() {
+    let (bridge, _, events) = makeBridge()
+    bridge.state = .idle
+    let countBefore = events.all.count
+    #expect(bridge.command(["action": "cancel"]))
+    #expect(events.all.count == countBefore)
 }
 
 @Test func staleAppNoticeComparesTheBuiltTreeWithTheCheckout() throws {

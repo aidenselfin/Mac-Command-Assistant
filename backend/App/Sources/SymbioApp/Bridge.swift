@@ -209,6 +209,8 @@ public final class NativeBridge: @unchecked Sendable {  // voice fields behind `
             }
             if state == .waitingUserInput { return command(["action": "submit", "text": "취소"]) }
             if worker.cancelActive() { return true }
+            // Command already finished right before cancel arrived: ignore quietly instead of showing a red error.
+            if state == .idle { return true }
             return refuse()
         }
         if inFlight { return refuse() }

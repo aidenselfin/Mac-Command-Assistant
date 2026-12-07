@@ -109,9 +109,11 @@ final class Backend: ObservableObject {
             reattachOnWake = nil
             var info = stat()
             if lstat(saved, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG {
-                whenOnline.append { [weak self] in self?.attachFile(saved) }
+                // Run reattach BEFORE any queued submit/voice action that triggered the wake.
+                whenOnline.insert({ [weak self] in self?.attachFile(saved) }, at: 0)
             } else {
                 attachment = nil
+                append("notice", "대기 중 첨부 파일이 이동되거나 삭제되어 첨부를 해제했습니다.")
             }
         }
         if !observing {
@@ -159,11 +161,19 @@ final class Backend: ObservableObject {
             child.standardInput = stdin
             child.standardOutput = stdout
             child.standardError = FileHandle.nullDevice
-            stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let (stream, continuation) = AsyncStream<Data>.makeStream()
+            stdout.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
-                if data.isEmpty { handle.readabilityHandler = nil }
-                Task { @MainActor in
-                    guard let self, self.session == current else { return }
+                if data.isEmpty {
+                    handle.readabilityHandler = nil
+                    continuation.finish()
+                } else {
+                    continuation.yield(data)
+                }
+            }
+            Task { @MainActor [weak self] in
+                for await data in stream {
+                    guard let self, self.session == current else { break }
                     self.consume(data)
                 }
             }
@@ -337,6 +347,8 @@ final class Backend: ObservableObject {
         asleep = false
         userCancelled = false
         reattachOnWake = nil
+        attachment = nil
+        dragFiles = []
         whenOnline = []
         shutdown { [weak self] in self?.start() }
     }
@@ -425,6 +437,7 @@ final class Backend: ObservableObject {
     func sendVoice(_ clip: URL) {
         guard canSubmit, send("voice", fields: ["path": clip.path]) else {
             try? FileManager.default.removeItem(at: clip)
+            Toast.shared.show("error", "이전 작업이 끝난 뒤에 다시 말씀해 주세요.")
             return
         }
         voiceClip = clip

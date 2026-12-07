@@ -302,6 +302,7 @@ private struct ChatPanel: View {
                 TextField(backend.state == "WAITING_USER_INPUT" ? "답변을 입력하세요" : "명령을 입력하세요",
                           text: $draft.text, axis: .vertical)
                     .textFieldStyle(.plain).lineLimit(1...3).onSubmit(submit)
+                    .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { handleDrop($0) }
                 Button(action: submit) { Image(systemName: "arrow.up") }
                     .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
                     .disabled(!backend.canSubmit || draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -326,13 +327,19 @@ private struct ChatPanel: View {
         draft.text = ""
     }
 
-    private func droppedPathText(_ text: String) -> String? {
-        guard !text.isEmpty, !text.contains("\n") else { return nil }
+    private func droppedPathText(_ raw: String) -> String? {
+        guard !raw.isEmpty, !raw.contains("\n") else { return nil }
+        var text = raw
+        if (text.hasPrefix("'") && text.hasSuffix("'")) || (text.hasPrefix("\"") && text.hasSuffix("\"")),
+           text.count >= 2 {
+            text = String(text.dropFirst().dropLast())
+        }
+        let unescaped = text.replacingOccurrences(of: "\\ ", with: " ")
         let candidate: String
         if text.hasPrefix("file://"), let url = URL(string: text), url.isFileURL {
             candidate = ((url as NSURL).filePathURL ?? url).standardizedFileURL.path
-        } else if text.hasPrefix("/") {
-            candidate = URL(fileURLWithPath: text).standardizedFileURL.path
+        } else if unescaped.hasPrefix("/") {
+            candidate = URL(fileURLWithPath: unescaped).standardizedFileURL.path
         } else {
             return nil
         }

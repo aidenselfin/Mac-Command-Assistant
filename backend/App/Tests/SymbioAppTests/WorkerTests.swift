@@ -138,6 +138,48 @@ private func until(_ condition: () -> Bool) async {
     #expect(text.contains("요청을 거부"))
 }
 
+@Test func workerCallsEnsureConnectedBeforeCommands() async throws {
+    let manager = FakeManager()
+    let model = ScriptedModel([ModelTurn("첫 번째 완료", []), ModelTurn("두 번째 완료", [])])
+    let (worker, messages) = worker(try makeConfig(), manager, model)
+    worker.start()
+    _ = await waitFor(messages, isState)
+
+    for text in ["첫 명령", "둘째 명령"] {
+        #expect(worker.submit(text))
+        _ = await waitFor(messages, isOutcome)
+    }
+    await worker.shutdown()
+    #expect(manager.ensureCount >= 2)
+}
+
+@Test func workerAttachHandlesSpecialCharsAndRejectsPackageAndMissing() async throws {
+    let config = try makeConfig()
+    let special = config.root.appendingPathComponent("발표 [최종] & 메모 (1).txt")
+    try Data("ok".utf8).write(to: special)
+    let pkg = config.root.appendingPathComponent("슬라이드.key")
+    try FileManager.default.createDirectory(at: pkg, withIntermediateDirectories: true)
+    let (worker, messages) = worker(config, FakeManager(), ScriptedModel([]))
+    worker.start()
+    _ = await waitFor(messages, isState)
+
+    #expect(worker.attach(special.path))
+    let (ok, _) = await waitFor(messages, isAttachment)
+    guard case let .attachment(path, nil)? = ok else { Issue.record("special not accepted"); return }
+    #expect(path == special.path)
+
+    #expect(worker.attach(pkg.path))
+    let (pkgRefused, _) = await waitFor(messages, isAttachment)
+    guard case let .attachment(nil, pkgMsg?)? = pkgRefused else { Issue.record("package not refused"); return }
+    #expect(pkgMsg.contains("패키지 문서"))
+
+    #expect(worker.attach(config.root.appendingPathComponent("없는파일.txt").path))
+    let (missingRefused, _) = await waitFor(messages, isAttachment)
+    await worker.shutdown()
+    guard case let .attachment(nil, missingMsg?)? = missingRefused else { Issue.record("missing not refused"); return }
+    #expect(missingMsg.contains("요청을 거부"))
+}
+
 @Test func feedbackNoticesGoToTheBridgeAsNotices() async throws {
     let config = try makeConfig()
     let messages = BlockingQueue<UIMessage>()

@@ -106,16 +106,18 @@ final class FakeManager: RuntimeManager, @unchecked Sendable {  // fields behind
     private let lock = NSLock()
     let tools: [ToolDefinition]
     private var recorded: [String] = []
-    private var connects = 0, lists = 0, closes = 0
+    private var connects = 0, lists = 0, closes = 0, ensures = 0
 
     init(tools: [ToolDefinition] = []) { self.tools = tools }
 
     var names: [String] { lock.withLock { recorded } }
     var connectCount: Int { lock.withLock { connects } }
+    var ensureCount: Int { lock.withLock { ensures } }
     var listCount: Int { lock.withLock { lists } }
     var closed: Bool { lock.withLock { closes > 0 } }
 
     func connect() async throws { lock.withLock { connects += 1 } }
+    func ensureConnected() async throws { lock.withLock { ensures += 1 } }
     func close() async { lock.withLock { closes += 1 } }
     func listTools() async throws -> [ToolDefinition] { lock.withLock { lists += 1; return tools } }
     func callTool(_ name: String, _ arguments: JSON) async throws -> ToolResult {
