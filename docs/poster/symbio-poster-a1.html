@@ -90,7 +90,7 @@
       color: #FFFFFF;
       padding: 36px 56px 34px;
       display: grid;
-      grid-template-columns: 1fr 590px;
+      grid-template-columns: 1fr 612px;
       gap: 36px;
       align-items: center;
       overflow: hidden;
@@ -259,7 +259,7 @@
 
     .meta-value.mono {
       font-family: var(--font-mono);
-      font-size: 16.5px;
+      font-size: 18px;
       color: #BAE6FD;
       font-weight: 700;
       white-space: nowrap;
@@ -276,7 +276,7 @@
       background: rgba(255, 255, 255, 0.16);
       border: 1px solid rgba(255, 255, 255, 0.3);
       color: #FFFFFF;
-      font-size: 17px;
+      font-size: 18.5px;
       font-weight: 700;
       padding: 6px 12px;
       border-radius: 999px;
@@ -312,7 +312,7 @@
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      gap: 20px;
+      gap: 28px;
       min-height: 0;
     }
 
@@ -478,7 +478,7 @@
     }
 
     .flow-content p {
-      font-size: 23.5px;
+      font-size: 24px;
       font-weight: 500;
       color: var(--ink-secondary);
       line-height: 1.32;
@@ -490,7 +490,7 @@
     }
 
     .flow-tag {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 800;
       padding: 7px 14px;
       border-radius: 10px;
@@ -535,7 +535,7 @@
     .dnd-step small {
       display: block;
       margin-top: 3px;
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 600;
       color: var(--ink-muted);
     }
@@ -558,7 +558,7 @@
       flex: 1;
       display: flex;
       flex-direction: column;
-      justify-content: flex-start;
+      justify-content: center;
       background: #F4F7FB;
       border: 2px solid var(--border);
       border-radius: var(--radius-md);
@@ -581,7 +581,7 @@
     }
 
     .ui-showcase-pill {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 800;
       color: #047857;
       background: var(--emerald-bg);
@@ -591,7 +591,6 @@
     }
 
     .screenshot-grid {
-      flex: 1;
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 22px;
@@ -617,7 +616,7 @@
 
     .screenshot-frame img {
       max-width: 100%;
-      max-height: 625px;
+      max-height: 680px;
       width: auto;
       height: auto;
       object-fit: contain;
@@ -771,7 +770,7 @@
     }
 
     .chart-footnote {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 600;
       color: var(--ink-muted);
       text-align: right;
@@ -780,6 +779,7 @@
 
     /* 코드 이관 불릿 카드 */
     .code-box {
+      flex: 1;
       background: #FFFFFF;
       border: 2px solid var(--border);
       border-left: 9px solid var(--brand-blue);
@@ -788,8 +788,7 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 15px;
-      flex-shrink: 0;
+      gap: 16px;
     }
 
     /* 품질 안정화 실측 지표 3칸 */
@@ -833,7 +832,7 @@
     .q-purple .quality-val { color: #6D28D9; }
 
     .quality-sub {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 700;
       color: var(--ink-secondary);
     }
@@ -1272,44 +1271,44 @@
               <span class="chart-badge">+12%p 상승 · 무효 0건</span>
             </div>
 
-            <svg viewBox="0 0 920 398" width="100%" height="480" role="img" aria-label="단계별 평가 성공률 차트">
-              <!-- 수평 가이드선 (0%=310, 100%=45 → 265px 구간 정확 4등분: 45, 111, 178, 244, 310) -->
+            <svg viewBox="0 0 920 440" width="100%" height="450" role="img" aria-label="단계별 평가 성공률 차트">
+              <!-- 수평 가이드선 (0%=350, 100%=45 → 305px 구간 정확 4등분: 45, 121, 198, 274, 350) -->
               <line x1="78" y1="45"  x2="890" y2="45"  stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
-              <line x1="78" y1="111" x2="890" y2="111" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
-              <line x1="78" y1="178" x2="890" y2="178" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
-              <line x1="78" y1="244" x2="890" y2="244" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
-              <line x1="78" y1="310" x2="890" y2="310" stroke="#64748B" stroke-width="3" />
+              <line x1="78" y1="121" x2="890" y2="121" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
+              <line x1="78" y1="198" x2="890" y2="198" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
+              <line x1="78" y1="274" x2="890" y2="274" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
+              <line x1="78" y1="350" x2="890" y2="350" stroke="#64748B" stroke-width="3" />
 
               <!-- Y축 라벨 -->
               <text x="64" y="52"  text-anchor="end" font-size="21" font-weight="700" fill="#475569">100%</text>
-              <text x="64" y="118" text-anchor="end" font-size="21" font-weight="700" fill="#475569">75%</text>
-              <text x="64" y="185" text-anchor="end" font-size="21" font-weight="700" fill="#475569">50%</text>
-              <text x="64" y="251" text-anchor="end" font-size="21" font-weight="700" fill="#475569">25%</text>
-              <text x="64" y="316" text-anchor="end" font-size="21" font-weight="700" fill="#475569">0%</text>
+              <text x="64" y="128" text-anchor="end" font-size="21" font-weight="700" fill="#475569">75%</text>
+              <text x="64" y="205" text-anchor="end" font-size="21" font-weight="700" fill="#475569">50%</text>
+              <text x="64" y="281" text-anchor="end" font-size="21" font-weight="700" fill="#475569">25%</text>
+              <text x="64" y="356" text-anchor="end" font-size="21" font-weight="700" fill="#475569">0%</text>
 
               <!-- 3단계 강조 배경 -->
-              <rect x="642" y="16" width="222" height="294" rx="18" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="2" />
+              <rect x="642" y="16" width="222" height="334" rx="18" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="2" />
 
-              <!-- 1단계: 76% (y=109, h=201) -->
-              <rect x="138" y="109" width="150" height="201" rx="14" fill="#6EE7B7" stroke="#059669" stroke-width="2.5" />
-              <text x="213" y="94"  text-anchor="middle" font-size="31" font-weight="900" fill="#065F46">76%</text>
-              <text x="213" y="218" text-anchor="middle" font-size="22" font-weight="800" fill="#064E3B">91 / 119</text>
-              <text x="213" y="346" text-anchor="middle" font-size="23" font-weight="800" fill="#0F172A">1. 시작 (블록 10개)</text>
-              <text x="213" y="378" text-anchor="middle" font-size="21" font-weight="700" fill="#475569">3,097자 · 무효 17건</text>
+              <!-- 1단계: 76% (y=118, h=232) -->
+              <rect x="138" y="118" width="150" height="232" rx="14" fill="#6EE7B7" stroke="#059669" stroke-width="2.5" />
+              <text x="213" y="103" text-anchor="middle" font-size="31" font-weight="900" fill="#065F46">76%</text>
+              <text x="213" y="240" text-anchor="middle" font-size="22" font-weight="800" fill="#064E3B">91 / 119</text>
+              <text x="213" y="388" text-anchor="middle" font-size="23" font-weight="800" fill="#0F172A">1. 시작 (블록 10개)</text>
+              <text x="213" y="420" text-anchor="middle" font-size="21" font-weight="700" fill="#475569">3,097자 · 무효 17건</text>
 
-              <!-- 2단계: 80% (y=98, h=212) -->
-              <rect x="408" y="98" width="150" height="212" rx="14" fill="#34D399" stroke="#059669" stroke-width="2.5" />
-              <text x="483" y="83"  text-anchor="middle" font-size="31" font-weight="900" fill="#065F46">80%</text>
-              <text x="483" y="212" text-anchor="middle" font-size="22" font-weight="800" fill="#064E3B">96 / 120</text>
-              <text x="483" y="346" text-anchor="middle" font-size="23" font-weight="800" fill="#0F172A">2. 블록 축소 (-35%)</text>
-              <text x="483" y="378" text-anchor="middle" font-size="21" font-weight="700" fill="#475569">2,018자 · 무효 13건</text>
+              <!-- 2단계: 80% (y=106, h=244) -->
+              <rect x="408" y="106" width="150" height="244" rx="14" fill="#34D399" stroke="#059669" stroke-width="2.5" />
+              <text x="483" y="91"  text-anchor="middle" font-size="31" font-weight="900" fill="#065F46">80%</text>
+              <text x="483" y="234" text-anchor="middle" font-size="22" font-weight="800" fill="#064E3B">96 / 120</text>
+              <text x="483" y="388" text-anchor="middle" font-size="23" font-weight="800" fill="#0F172A">2. 블록 축소 (-35%)</text>
+              <text x="483" y="420" text-anchor="middle" font-size="21" font-weight="700" fill="#475569">2,018자 · 무효 13건</text>
 
-              <!-- 3단계: 88% (y=77, h=233) -->
-              <rect x="678" y="77" width="150" height="233" rx="14" fill="#059669" />
-              <text x="753" y="61"  text-anchor="middle" font-size="34" font-weight="900" fill="#047857">88%</text>
-              <text x="753" y="202" text-anchor="middle" font-size="23" font-weight="800" fill="#FFFFFF">106 / 120</text>
-              <text x="753" y="346" text-anchor="middle" font-size="23" font-weight="900" fill="#065F46">3. 코드 이관 (-57%)</text>
-              <text x="753" y="378" text-anchor="middle" font-size="21" font-weight="800" fill="#059669">1,337자 · 무효 0건</text>
+              <!-- 3단계: 88% (y=82, h=268) -->
+              <rect x="678" y="82" width="150" height="268" rx="14" fill="#059669" />
+              <text x="753" y="66"  text-anchor="middle" font-size="34" font-weight="900" fill="#047857">88%</text>
+              <text x="753" y="222" text-anchor="middle" font-size="23" font-weight="800" fill="#FFFFFF">106 / 120</text>
+              <text x="753" y="388" text-anchor="middle" font-size="23" font-weight="900" fill="#065F46">3. 코드 이관 (-57%)</text>
+              <text x="753" y="420" text-anchor="middle" font-size="21" font-weight="800" fill="#059669">1,337자 · 무효 0건</text>
             </svg>
 
             <div class="chart-takeaway">
