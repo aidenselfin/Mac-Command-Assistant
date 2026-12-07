@@ -121,28 +121,30 @@ private struct ChatPanel: View {
             }
         }
         .task { backend.start(); voice.install() }
-        .onDrop(of: [.fileURL], isTargeted: $draft.dropTargeted) { providers in
-            guard !providers.isEmpty else { return false }
-            if providers.count > 1 {
-                backend.append("error", "파일은 한 번에 하나씩만 첨부할 수 있어요.")
-                return false
-            }
-            let provider = providers[0]
-            guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else {
-                backend.append("error", "파일만 첨부할 수 있어요. Finder에서 파일 하나를 끌어다 놓아 주세요.")
-                return false
-            }
-            extractDroppedFilePath(from: provider) { path in
-                Task { @MainActor in
-                    guard let path, !path.isEmpty else {
-                        backend.append("error", "파일 경로를 읽지 못했습니다. Finder에서 파일 하나를 끌어다 놓아 주세요.")
-                        return
-                    }
-                    backend.attachFile(path)
-                }
-            }
-            return true
+        .onDrop(of: [.fileURL], isTargeted: $draft.dropTargeted) { handleDrop($0) }
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard !providers.isEmpty else { return false }
+        if providers.count > 1 {
+            backend.append("error", "파일은 한 번에 하나씩만 첨부할 수 있어요.")
+            return false
         }
+        let provider = providers[0]
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else {
+            backend.append("error", "파일만 첨부할 수 있어요. Finder에서 파일 하나를 끌어다 놓아 주세요.")
+            return false
+        }
+        extractDroppedFilePath(from: provider) { path in
+            Task { @MainActor in
+                guard let path, !path.isEmpty else {
+                    backend.append("error", "파일 경로를 읽지 못했습니다. Finder에서 파일 하나를 끌어다 놓아 주세요.")
+                    return
+                }
+                backend.attachFile(path)
+            }
+        }
+        return true
     }
 
     private var status: some View {
@@ -302,7 +304,7 @@ private struct ChatPanel: View {
                 TextField(backend.state == "WAITING_USER_INPUT" ? "답변을 입력하세요" : "명령을 입력하세요",
                           text: $draft.text, axis: .vertical)
                     .textFieldStyle(.plain).lineLimit(1...3).onSubmit(submit)
-                    .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { handleDrop($0) }
+                    .onDrop(of: [.fileURL], isTargeted: $draft.dropTargeted) { handleDrop($0) }
                 Button(action: submit) { Image(systemName: "arrow.up") }
                     .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
                     .disabled(!backend.canSubmit || draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
