@@ -103,10 +103,7 @@
       inset: 0;
       background-image:
         radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.16), transparent 36%),
-        radial-gradient(circle at 88% 80%, rgba(16, 185, 129, 0.14), transparent 38%),
-        linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-      background-size: auto, auto, 56px 56px, 56px 56px;
+        radial-gradient(circle at 88% 80%, rgba(16, 185, 129, 0.14), transparent 38%);
       pointer-events: none;
     }
 
@@ -311,11 +308,11 @@
       background: var(--bg-card);
       border: 2.5px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 28px 32px;
+      padding: 26px 32px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
-      gap: 18px;
+      justify-content: flex-start;
+      gap: 20px;
       min-height: 0;
     }
 
@@ -561,12 +558,12 @@
       flex: 1;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
       background: #F4F7FB;
       border: 2px solid var(--border);
       border-radius: var(--radius-md);
-      padding: 18px 22px;
-      gap: 12px;
+      padding: 18px 22px 20px;
+      gap: 16px;
       min-height: 0;
     }
 
@@ -598,7 +595,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 22px;
-      align-items: center;
+      align-items: start;
       min-height: 0;
     }
 
@@ -606,16 +603,13 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 10px;
-      height: 100%;
+      justify-content: flex-start;
+      gap: 12px;
       min-height: 0;
     }
 
     .screenshot-frame {
-      flex: 1;
       width: 100%;
-      min-height: 0;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -623,7 +617,7 @@
 
     .screenshot-frame img {
       max-width: 100%;
-      max-height: 700px;
+      max-height: 625px;
       width: auto;
       height: auto;
       object-fit: contain;
@@ -776,6 +770,14 @@
       line-height: 1.32;
     }
 
+    .chart-footnote {
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      text-align: right;
+      margin-top: 2px;
+    }
+
     /* 코드 이관 불릿 카드 */
     .code-box {
       background: #FFFFFF;
@@ -874,6 +876,7 @@
 
     /* 핵심 인사이트 1줄 배너 */
     .insight-banner {
+      margin-top: auto;
       background: linear-gradient(95deg, #13294B 0%, #0369A1 100%);
       color: #FFFFFF;
       border-radius: var(--radius-md);
@@ -910,16 +913,16 @@
       background: var(--bg-card);
       border: 2.5px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 24px 32px 26px;
+      padding: 26px 32px 28px;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 20px;
       flex-shrink: 0;
     }
 
     .demo-content {
       display: grid;
-      grid-template-columns: 1fr 336px;
+      grid-template-columns: 1fr 356px;
       gap: 22px;
       align-items: stretch;
     }
@@ -935,10 +938,10 @@
       border: 2px solid var(--border);
       border-top: 8px solid var(--brand-blue);
       border-radius: var(--radius-md);
-      padding: 18px 18px;
+      padding: 22px 20px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 13px;
     }
 
     .scenario-card.s0 { border-top-color: var(--purple); }
@@ -946,7 +949,7 @@
     .scenario-card.s3 { border-top-color: var(--amber-bright); }
 
     .scenario-num {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 800;
       color: var(--brand-blue);
       letter-spacing: 0.02em;
@@ -956,7 +959,7 @@
     .s3 .scenario-num { color: var(--amber); }
 
     .scenario-title {
-      font-size: 27px;
+      font-size: 30px;
       font-weight: 900;
       color: var(--ink-primary);
       line-height: 1.22;
@@ -966,24 +969,24 @@
       background: #FFFFFF;
       border: 1.5px solid var(--border-strong);
       border-radius: 12px;
-      padding: 11px 13px;
-      font-size: 23px;
+      padding: 13px 15px;
+      font-size: 25px;
       font-weight: 700;
       color: var(--brand-navy);
       line-height: 1.32;
     }
 
     .scenario-arrow {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 800;
       color: var(--ink-muted);
     }
 
     .scenario-desc {
-      font-size: 23.5px;
+      font-size: 26.5px;
       font-weight: 500;
       color: var(--ink-secondary);
-      line-height: 1.36;
+      line-height: 1.38;
     }
 
     .scenario-desc strong {
@@ -1013,11 +1016,11 @@
     }
 
     .qr-box {
-      width: 244px;
-      height: 244px;
+      width: 260px;
+      height: 260px;
       background: #FFFFFF;
       border-radius: 16px;
-      padding: 12px;
+      padding: 18px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1032,22 +1035,22 @@
 
     .qr-url {
       font-family: var(--font-mono);
-      font-size: 17px;
+      font-size: 20px;
       font-weight: 700;
       color: #FEF08A;
       background: rgba(255, 255, 255, 0.12);
-      padding: 7px 10px;
+      padding: 8px 12px;
       border-radius: 10px;
       width: 100%;
-      word-break: break-all;
-      line-height: 1.3;
+      word-break: normal;
+      line-height: 1.32;
     }
 
     .qr-caption {
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 600;
       color: #E2E8F0;
-      line-height: 1.32;
+      line-height: 1.34;
     }
 
     /* ============================================================
@@ -1235,7 +1238,7 @@
               <span class="section-num green">02</span>
               <h2 class="section-title">핵심 공학 성과: 지침 A/B 실험</h2>
             </div>
-            <span class="section-badge green">120회 Live 평가</span>
+            <span class="section-badge green">조건별 120회 Live 평가</span>
           </div>
 
           <div class="exp-meta-bar">
@@ -1256,7 +1259,7 @@
               <span class="kpi-sub">76% → 88% (+12%p)</span>
             </div>
             <div class="kpi-card highlight-amber">
-              <span class="kpi-label">무효 (대본 밖 되묻기)</span>
+              <span class="kpi-label">무효 (불필요한 되묻기)</span>
               <span class="kpi-big amber">0건</span>
               <span class="kpi-sub">17건 → 0건</span>
             </div>
@@ -1269,7 +1272,7 @@
               <span class="chart-badge">+12%p 상승 · 무효 0건</span>
             </div>
 
-            <svg viewBox="0 0 920 398" width="100%" height="430" role="img" aria-label="단계별 평가 성공률 차트">
+            <svg viewBox="0 0 920 398" width="100%" height="480" role="img" aria-label="단계별 평가 성공률 차트">
               <!-- 수평 가이드선 (0%=310, 100%=45 → 265px 구간 정확 4등분: 45, 111, 178, 244, 310) -->
               <line x1="78" y1="45"  x2="890" y2="45"  stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
               <line x1="78" y1="111" x2="890" y2="111" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
@@ -1312,6 +1315,9 @@
             <div class="chart-takeaway">
               규칙 3개를 프롬프트에서 코드로 옮기자 지침은 57% 짧아지고 성공률은 88%로 올랐습니다.
             </div>
+            <div class="chart-footnote">
+              * 시작 조건 1회는 측정 중 맥 절전으로 제외(119회 기준)
+            </div>
           </div>
 
           <!-- 코드로 옮긴 핵심 규칙 & 안정화 근거 -->
@@ -1333,12 +1339,12 @@
             </div>
             <div class="quality-pill q-purple">
               <span class="quality-label">한글 NFD/NFC 보정</span>
-              <span class="quality-val">8 → 16 / 18</span>
-              <span class="quality-sub">깨진 자모 경로 복구</span>
+              <span class="quality-val">8/18 → 16/18</span>
+              <span class="quality-sub">깨진 자모 경로 복구 과제</span>
             </div>
             <div class="quality-pill">
               <span class="quality-label">전체 자동 검증</span>
-              <span class="quality-val">665 / 665</span>
+              <span class="quality-val">675 / 675</span>
               <span class="quality-sub">경고 0 · 재생 108 · UI 4/4</span>
             </div>
           </div>
@@ -1372,7 +1378,7 @@
               <div class="scenario-cmd">Finder 파일 드롭 →<br />“세 줄로 요약해줘”</div>
               <div class="scenario-arrow">↓ 안전 실행 결과</div>
               <p class="scenario-desc">
-                검색 없이 <strong>놓은 파일 하나만</strong> 읽고, 만든 결과 파일은 <strong>칩으로 끌어 복사</strong>해 다른 앱에 넣습니다.
+                검색 없이 <strong>놓은 파일 하나만</strong> 읽고 요약합니다. 만든·찾은 파일은 <strong>칩으로 끌어 복사</strong>해 다른 앱에 넣습니다.
               </p>
             </div>
 
@@ -1412,8 +1418,8 @@
             <div class="qr-box">
               <img src="qr-github.svg" alt="Symbio GitHub 저장소 QR 코드" />
             </div>
-            <div class="qr-url">github.com/aidenselfin/Mac-Command-Assistant</div>
-            <p class="qr-caption">README 첫 화면에 A/B 실험 표가 있습니다</p>
+            <div class="qr-url">github.com/aidenselfin/<br />Mac-Command-Assistant</div>
+            <p class="qr-caption">README의 ‘지침 A/B 실험’ 절에 원자료가 있습니다</p>
           </aside>
         </div>
       </section>
@@ -1424,7 +1430,7 @@
          ========================================================== -->
     <footer class="footer">
       <div>
-        <strong>Symbio</strong> &nbsp;·&nbsp; 25학번 융합인재학부 김주현 &nbsp;·&nbsp; Swift 6 백엔드 (Python→Swift 전환) &nbsp;·&nbsp; Swift 테스트 <strong>665개</strong> (경고 0) &nbsp;·&nbsp; 재생 평가 <strong>108/108</strong> &nbsp;·&nbsp; UI 체크 <strong>4/4</strong>
+        <strong>Symbio</strong> &nbsp;·&nbsp; 25학번 융합인재학부 김주현 &nbsp;·&nbsp; Swift 6 백엔드 (Python→Swift 전환) &nbsp;·&nbsp; Swift 테스트 <strong>675개</strong> (경고 0) &nbsp;·&nbsp; 재생 평가 <strong>108/108</strong> &nbsp;·&nbsp; UI 체크 <strong>4/4</strong>
       </div>
       <div>
         GitHub: <strong>github.com/aidenselfin/Mac-Command-Assistant</strong>
