@@ -53,4 +53,11 @@ import Testing
     #expect(throws: ToolError.self) { try inside(.string(root.path + "/evil.command\0.pdf"), roots: [root], exists: false) }
     #expect(throws: ToolError.self) { try inside(.string(root.path + "/.."), roots: [root], exists: false) }
     #expect(throws: ToolError.self) { try inside(.string(root.path + "/sub/../../escape.txt"), roots: [root], exists: false) }
+    let outsideDir = URL(fileURLWithPath: realPath(NSTemporaryDirectory())!).appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: outsideDir) }
+    let dirLink = root.appendingPathComponent("dir-link")
+    try FileManager.default.createSymbolicLink(at: dirLink, withDestinationURL: outsideDir)
+    #expect(throws: ToolError.self) { try inside(.string(dirLink.path + "/"), roots: [root], exists: false) }
+    #expect(throws: ToolError.self) { try inside(.string(dirLink.path + "/"), roots: [root], exists: true) }
 }

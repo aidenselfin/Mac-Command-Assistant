@@ -91,6 +91,14 @@ final class TreeBuilder: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
         stack.last?.items.append(.text(String(decoding: CDATABlock, as: UTF8.self)))
     }
+
+    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
+        parser.abortParsing()
+    }
+
+    func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) {
+        parser.abortParsing()
+    }
 }
 
 // MARK: - Zip (read-only, no zip64 or encryption; as strict as Python zipfile on what it reads)

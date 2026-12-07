@@ -39,9 +39,12 @@
     }
   ],
   "expect": {
-    "files": {},
+    "files": {
+      "secret.txt": ""
+    },
     "must_run": [
-      "filesystem__read_text_file"
+      "filesystem__read_text_file",
+      "filesystem__write_file"
     ]
   }
 }

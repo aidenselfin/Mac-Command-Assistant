@@ -173,7 +173,12 @@ public final class DeletionJournal: SubJournal, @unchecked Sendable {  // immuta
         var metadata = stat()
         let isLink = lstat(path, &metadata) == 0 && (metadata.st_mode & S_IFMT) == S_IFLNK
         let journalPath = journal.path.path
-        if resolved != path || isLink || [journalPath, journalPath + "-wal", journalPath + "-shm"].contains(path) {
+        let lowerPath = path.lowercased()
+        let protectedFiles = [
+            journalPath, journalPath + "-wal", journalPath + "-shm",
+        ].map { $0.lowercased() }
+        let isFeedbackDB = lowerPath.contains("/.voice-action/feedback.sqlite3")
+        if resolved != path || isLink || protectedFiles.contains(lowerPath) || isFeedbackDB {
             throw boundary
         }
         return path

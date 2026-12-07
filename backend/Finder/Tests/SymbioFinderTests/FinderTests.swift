@@ -199,7 +199,7 @@ func openFileRefusesAnythingButAFileInsideTheAllowedFolders(make: String) throws
     #expect(workspace.opened.isEmpty)
 }
 
-@Test(arguments: ["run.command", "x.sh", "a.app", "s.scpt", "w.workflow", "t", "UP.SH"])
+@Test(arguments: ["run.command", "x.sh", "a.app", "s.scpt", "w.workflow", "t", "UP.SH", "evil.html", "macro.docm", "disk.iso"])
 func openFileNeverRunsPrograms(name: String) throws {
     let root = try tempRoot()
     let target = root.appendingPathComponent(name)

@@ -49,11 +49,13 @@ public let openDefinition = ToolDefinition(
 // ponytail: a fixed list plus the executable bit; a launch-services "is this an app" check
 // would catch handlers this list does not know.
 public let programSuffixes: Set<String> = [
-    ".app", ".command", ".tool", ".sh", ".bash", ".zsh", ".csh", ".ksh", ".fish", ".py",
-    ".pyw", ".pl", ".rb", ".php", ".js", ".scpt", ".scptd", ".applescript", ".workflow",
-    ".action", ".terminal", ".pkg", ".mpkg", ".dmg", ".jar", ".prefpane", ".kext", ".plugin",
-    ".bundle", ".mobileconfig", ".shortcut", ".webloc", ".inetloc", ".fileloc", ".url",
+    ".app", ".appex", ".command", ".tool", ".sh", ".bash", ".zsh", ".csh", ".ksh", ".fish", ".py",
+    ".pyw", ".pl", ".rb", ".php", ".js", ".mjs", ".cjs", ".scpt", ".scptd", ".applescript", ".workflow",
+    ".action", ".terminal", ".pkg", ".mpkg", ".dmg", ".iso", ".img", ".sparseimage", ".sparsebundle",
+    ".xip", ".jar", ".jnlp", ".prefpane", ".kext", ".plugin", ".bundle", ".mobileconfig", ".shortcut",
+    ".webloc", ".inetloc", ".fileloc", ".url", ".afploc", ".ftploc", ".mailloc", ".vnc", ".rdp",
     ".osax", ".service", ".saver", ".qlgenerator", ".mdimporter", ".xpc", ".ipa",
+    ".html", ".htm", ".svg", ".webarchive", ".docm", ".xlsm", ".pptm",
 ]
 
 /// Python `PurePath.suffix`: "" for ".bashrc" and "a.".

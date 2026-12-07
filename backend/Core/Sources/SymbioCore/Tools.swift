@@ -78,17 +78,19 @@ public func inside(_ raw: JSON?, roots: [URL], exists: Bool) throws(ToolError) -
         throw .rejected("파일 경로가 올바르지 않습니다.")
     }
     let escapesMessage = "허용 폴더 밖이거나 링크를 거치는 경로입니다."
-    let parts = normalized(raw).split(separator: "/")
-    guard raw.hasPrefix("/"), !parts.contains(".."), roots.contains(where: { isRelative(raw, to: $0.path) }) else {
+    let clean = normalized(raw)
+    let parts = clean.split(separator: "/")
+    guard raw.hasPrefix("/"), !parts.contains(".."), roots.contains(where: { isRelative(clean, to: $0.path) }) else {
         throw .rejected(escapesMessage)
     }
-    let path = URL(fileURLWithPath: raw)
     var info = stat()
-    let isLink = lstat(raw, &info) == 0 && (info.st_mode & S_IFMT) == S_IFLNK
-    let target = exists ? raw : (raw as NSString).deletingLastPathComponent
+    let isLink = lstat(clean, &info) == 0 && (info.st_mode & S_IFMT) == S_IFLNK
+    let target = exists ? clean : (clean as NSString).deletingLastPathComponent
     guard let resolved = realPath(target) else { throw .rejected("파일 경로를 확인할 수 없습니다.") }
-    if isLink || resolved != normalized(target) { throw .rejected(escapesMessage) }
-    return path
+    if isLink || resolved != normalized(target) || !roots.contains(where: { isRelative(resolved, to: $0.path) }) {
+        throw .rejected(escapesMessage)
+    }
+    return URL(fileURLWithPath: clean)
 }
 
 /// Python `Path.is_relative_to` on already-absolute string paths.

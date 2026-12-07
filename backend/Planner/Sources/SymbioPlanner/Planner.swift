@@ -209,6 +209,7 @@ public final class Planner: @unchecked Sendable {
             }
             if conversionRequestPattern.search(userText) { tools.append(convertDefinition) }
             if !config.allowedDirectories.isEmpty && openRequested(userText) { tools.append(openDefinition) }
+            if !writeRequested(userText) { tools.removeAll { $0.name == filesystemWriteTool } }
         }
         let roots = config.allowedDirectories.map { "- \(pathName($0.path)): \($0.path)" }.joined(separator: "\n")
         let resolutionRule = resolution.map { $0.isEmpty ? "" : "\n확정된 사용자 답변: \($0)" } ?? ""

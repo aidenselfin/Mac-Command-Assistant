@@ -86,8 +86,13 @@ private func call(_ name: String, _ arguments: JSON) -> ModelTurn {
     try writeText("x", target)
     try writeText("y", other)
     let (planner, gateway, _) = try make(config, [
-        call("local__find_files", ["keywords": ["b"]]), call("filesystem__read_text_file", ["path": .string(other)]),
-        call("filesystem__read_text_file", ["path": .string(target)]), turn("요약"),
+        call("local__find_files", ["keywords": ["b"]]),
+        call("filesystem__list_directory", ["path": .string(config.root.path)]),
+        call("local__list_files", ["paths": [.string(config.root.path)]]),
+        call("filesystem__write_file", ["path": .string(other), "content": "hijack"]),
+        call("filesystem__read_text_file", ["path": .string(other)]),
+        call("filesystem__read_text_file", ["path": .string(target)]),
+        turn("요약"),
     ])
     #expect(try await planner.run("이 파일 요약해줘", attachment: target) == done("요약"))
     #expect(gateway.calls.count == 1 && gateway.calls[0].arguments == ["path": .string(target)])

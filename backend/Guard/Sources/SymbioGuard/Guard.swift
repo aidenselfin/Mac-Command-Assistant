@@ -294,10 +294,21 @@ public final class RiskGuard: @unchecked Sendable {  // `pending` is behind `loc
         )
     }
 
+    private func isProtectedInternalDB(_ path: String) -> Bool {
+        let lower = normalized(path).lowercased()
+        if lower.contains("/.voice-action/feedback.sqlite3") { return true }
+        guard let journal = undoJournal else { return false }
+        let base = normalized(journal.path.path).lowercased()
+        return lower == base || lower == base + "-wal" || lower == base + "-shm"
+    }
+
     /// Convert into memory now, so the approval shows the real result.
     private func prepareConvert(_ arguments: JSON) throws -> PreparedWrite {
         if roots.isEmpty { throw RiskGuardError("허용 폴더가 없어 파일을 변환할 수 없습니다.") }
         let result = try prepareConversion(arguments, roots: roots)
+        if isProtectedInternalDB(result.output) {
+            throw RiskGuardError("내부 보호 데이터베이스 파일은 변경할 수 없습니다.")
+        }
         let canonical = canonicalJSON(arguments)
         let hash = digest(convertTool, canonical + result.output, result.sourceState + fingerprint(result.data))
         let nonce = newNonce()
@@ -331,6 +342,9 @@ public final class RiskGuard: @unchecked Sendable {  // `pending` is behind `loc
         defer { onFinished?() }
         do {
             try writeNewFile(prepared.targetPath, data: prepared.payload, roots: roots)
+        } catch let error as POSIXError where error.code == .EEXIST {
+            try? journal.markWriteFailed(entry)
+            throw error
         } catch {
             try? journal.reconcileUncertainWrite(entry)
             throw error
@@ -341,6 +355,9 @@ public final class RiskGuard: @unchecked Sendable {  // `pending` is behind `loc
     private func newPrepared(_ name: String, _ normalized: JSON) throws -> PreparedWrite {
         guard let path = normalized["path"]?.stringValue, path.hasPrefix("/") else {
             throw RiskGuardError("정규화된 write 경로가 절대경로가 아닙니다.")
+        }
+        if isProtectedInternalDB(path) {
+            throw RiskGuardError("내부 보호 데이터베이스 파일은 변경할 수 없습니다.")
         }
         guard let content = normalized["content"]?.stringValue else {
             throw RiskGuardError("write_file content는 문자열이어야 합니다.")

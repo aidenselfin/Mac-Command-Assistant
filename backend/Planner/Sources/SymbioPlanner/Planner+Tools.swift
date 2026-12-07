@@ -180,6 +180,20 @@ extension Planner {
             if call.name == deleteTool && arguments["paths"] != .array([.string(attachment)]) {
                 return "첨부한 파일 하나만 삭제할 수 있습니다."
             }
+            if ["filesystem__list_directory", listFilesTool, groupFilesTool].contains(call.name) {
+                return "이미 대상 파일이 첨부되어 있습니다. 폴더를 탐색하지 말고 첨부된 파일로 진행하세요."
+            }
+            if call.name == filesystemWriteTool {
+                let targetPath = arguments["path"]?.stringValue
+                let combinedText = ([state.userText] + state.conditions).joined(separator: "\n")
+                let sameAttachment = targetPath.map { pyPath($0) == pyPath(attachment) } ?? false
+                if !sameAttachment && !writeTargetIsExplicit(arguments["path"], combinedText, state.userURLs) {
+                    return "첨부한 파일 또는 요청에 명시된 출력 파일만 쓸 수 있습니다."
+                }
+            }
+        }
+        if call.name == filesystemWriteTool && !state.webSaveRequired && !writeRequested(state.userText) {
+            return "쓰기·저장 요청이 확인되지 않아 파일을 쓸 수 없습니다."
         }
         if call.name == convertTool && state.readOnlyCandidateRequest { return "읽기 전용 요청에서는 파일을 변환할 수 없습니다." }
         if call.name == convertTool && (!state.userURLs.isEmpty || state.webAttempted) {
@@ -260,6 +274,18 @@ extension Planner {
         {
             // Checked before approval, so a resumed approval needs no copy of this state.
             return "고른 후보 파일을 읽기 전에는 파일을 바꿀 수 없습니다."
+        }
+        if call.name == openFileTool {
+            if !openRequested(state.userText) {
+                return "사용자가 직접 요청한 파일 열기만 허용합니다."
+            }
+            if state.singleSearchCandidate == nil {
+                let rawPath = arguments["path"]?.stringValue ?? ""
+                let inSeen = state.seenPaths.contains { nfc($0) == nfc(rawPath) }
+                if !inSeen && !writeTargetIsExplicit(arguments["path"], state.userText, []) {
+                    return "열기 대상은 사용자가 말한 파일이거나 local__find_files 결과여야 합니다."
+                }
+            }
         }
         if contentReadTools.union([openFileTool]).contains(call.name), let candidate = state.singleSearchCandidate {
             var requested: URL?

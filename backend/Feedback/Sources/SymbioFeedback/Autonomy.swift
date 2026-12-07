@@ -18,9 +18,29 @@ public let benchTop = 2  // gaps queued per round: the lowest-level ones, one pe
 /// Never patched automatically: safety boundaries, config/dependencies, the grader and dev tools,
 /// this loop. Every `Package.swift` / `Package.resolved` is protected as well (see `checkDiff`).
 public let protectedPaths = [
-    "backend/Guard/", "backend/Core/Sources/SymbioCore/Config.swift", "backend/Undo/", "backend/MCP/",
-    "backend/Feedback/", "backend/Dev/", "scripts/", "native-preview/", "AGENTS.md", "CLAUDE.md",
-    "config", ".voice-action/", ".claude/",
+    "backend/Guard/",
+    "backend/Core/Sources/SymbioCore/Config.swift",
+    "backend/Core/Sources/SymbioCore/Tools.swift",
+    "backend/Core/Sources/SymbioCore/Attachment.swift",
+    "backend/Undo/",
+    "backend/MCP/",
+    "backend/Delete/",
+    "backend/FileOps/",
+    "backend/Convert/",
+    "backend/Finder/",
+    "backend/Runtime/",
+    "backend/App/Sources/SymbioApp/Bridge.swift",
+    "backend/App/Sources/SymbioApp/Transcribe.swift",
+    "backend/Planner/Sources/SymbioPlanner/URLRules.swift",
+    "backend/Feedback/",
+    "backend/Dev/",
+    "scripts/",
+    "native-preview/",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "config",
+    ".voice-action/",
+    ".claude/",
 ]
 
 /// Start a detached worker: `<executable> autonomy <kind> <ref>` in its own session, output
