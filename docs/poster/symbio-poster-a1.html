@@ -262,7 +262,7 @@
 
     .meta-value.mono {
       font-family: var(--font-mono);
-      font-size: 18px;
+      font-size: 16.5px;
       color: #BAE6FD;
       font-weight: 700;
       white-space: nowrap;
@@ -623,7 +623,7 @@
 
     .screenshot-frame img {
       max-width: 100%;
-      max-height: 590px;
+      max-height: 700px;
       width: auto;
       height: auto;
       object-fit: contain;
@@ -778,7 +778,6 @@
 
     /* 코드 이관 불릿 카드 */
     .code-box {
-      flex: 1;
       background: #FFFFFF;
       border: 2px solid var(--border);
       border-left: 9px solid var(--brand-blue);
@@ -787,7 +786,54 @@
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 16px;
+      gap: 15px;
+      flex-shrink: 0;
+    }
+
+    /* 품질 안정화 실측 지표 3칸 */
+    .quality-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .quality-pill {
+      background: #F8FAFC;
+      border: 2px solid var(--border);
+      border-top: 6px solid var(--brand-navy);
+      border-radius: var(--radius-md);
+      padding: 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      text-align: center;
+    }
+
+    .quality-pill.q-green { border-top-color: var(--emerald); background: #F0FDF9; }
+    .quality-pill.q-purple { border-top-color: var(--purple); background: #FAF5FF; }
+
+    .quality-label {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .quality-val {
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--brand-navy);
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .q-green .quality-val { color: #047857; }
+    .q-purple .quality-val { color: #6D28D9; }
+
+    .quality-sub {
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--ink-secondary);
     }
 
     .code-box-title {
@@ -1148,7 +1194,7 @@
           <div class="dnd-strip" aria-label="양방향 드래그앤드롭 흐름">
             <div class="dnd-step">🗂 Finder<small>파일 끌기</small></div>
             <div class="dnd-arrow">→</div>
-            <div class="dnd-step hi">📎 Symbio<small>이 파일만 대상 · 폴더 밖·링크 차단</small></div>
+            <div class="dnd-step hi">📎 Symbio<small>이 파일만 · 폴더 밖 차단</small></div>
             <div class="dnd-arrow">→</div>
             <div class="dnd-step">✅ 승인 · 실행<small>결과 파일은 칩으로</small></div>
             <div class="dnd-arrow">→</div>
@@ -1270,13 +1316,31 @@
 
           <!-- 코드로 옮긴 핵심 규칙 & 안정화 근거 -->
           <div class="code-box">
-            <div class="code-box-title">프롬프트에서 코드로 이관한 핵심 규칙 &amp; 품질 검증</div>
+            <div class="code-box-title">프롬프트에서 코드로 이관한 핵심 규칙</div>
             <ul class="code-bullets">
               <li><strong>삭제 안전 규칙 코드화:</strong> 재귀 삭제 거절·승인 전 완료 오응답 되돌림·다중 삭제 병합을 코드가 강제</li>
               <li><strong>불필요한 되묻기 차단:</strong> 검색 결과 안내와 경로 보정으로 평가 무효 회차를 17건 → 0건으로 축소</li>
               <li><strong>실측 기반 지침 최소화:</strong> 파일 열기·보안 방어 등 효과가 실측으로 입증된 지침 블록만 유지</li>
-              <li><strong>전수 품질 안정화:</strong> 한글 NFD/NFC 보정·드래그 복사 전용·MCP 자동 복구로 <strong>Swift 테스트 665개 (경고 0) · 재생 108/108 · UI 4/4</strong> 통과</li>
             </ul>
+          </div>
+
+          <!-- 전수 품질 안정화 실측 지표 -->
+          <div class="quality-strip">
+            <div class="quality-pill q-green">
+              <span class="quality-label">후속 회귀 평가</span>
+              <span class="quality-val">59 / 60</span>
+              <span class="quality-sub">고정 20과제 × 3회</span>
+            </div>
+            <div class="quality-pill q-purple">
+              <span class="quality-label">한글 NFD/NFC 보정</span>
+              <span class="quality-val">8 → 16 / 18</span>
+              <span class="quality-sub">깨진 자모 경로 복구</span>
+            </div>
+            <div class="quality-pill">
+              <span class="quality-label">전체 자동 검증</span>
+              <span class="quality-val">665 / 665</span>
+              <span class="quality-sub">경고 0 · 재생 108 · UI 4/4</span>
+            </div>
           </div>
 
           <!-- 핵심 인사이트 1줄 -->
