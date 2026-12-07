@@ -68,11 +68,16 @@ public actor MCPManager: ToolGateway {
         connecting = false
     }
 
-    public func ensureConnected() async throws {
+    @discardableResult
+    public func ensureConnected() async throws -> Bool {
         await lock.acquire()
         do {
-            for (_, client) in connected { try await client.ensureConnected() }
+            var reconnected = false
+            for (_, client) in connected {
+                if try await client.ensureConnected() { reconnected = true }
+            }
             await lock.release()
+            return reconnected
         } catch {
             await lock.release()
             throw error

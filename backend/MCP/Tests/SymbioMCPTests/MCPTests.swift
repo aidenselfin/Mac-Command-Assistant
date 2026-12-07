@@ -313,7 +313,26 @@ let serverInstalled = FileManager.default.fileExists(atPath: serverEntrypoint.pa
     await #expect { try await mcp.callTool("list_directory", ["path": .string(root)]) } throws: {
         if case .timeout = $0 as? ToolError { true } else { false }
     }
-    try await mcp.ensureConnected()
+    let reconnected = try await mcp.ensureConnected()
+    #expect(reconnected)
+    let listing = try await mcp.callTool("list_directory", ["path": .string(root)])
+    #expect(listing.ok && listing.text.contains("한글 메모.txt"))
+    await mcp.close()
+}
+
+@Test(.enabled(if: serverInstalled)) func ensureConnectedRecoversAfterRealConnect() async throws {
+    let root = makeRoot()
+    let mcp = try MCPClient(allowedDirectories: [URL(fileURLWithPath: root)], allowedTools: ["list_directory"])
+    try await mcp.connect()  // leaves `connecting == true`, matching real app state
+    let tools = try await mcp.listTools()
+    await mcp.install(session: FakeSession { throw RPCError(code: 408, message: "timeout") },
+                      tools: tools, roots: [root])
+    await #expect { try await mcp.callTool("list_directory", ["path": .string(root)]) } throws: {
+        if case .timeout = $0 as? ToolError { true } else { false }
+    }
+    let reconnected = try await mcp.ensureConnected()
+    #expect(reconnected)
+    #expect(try await !mcp.ensureConnected())  // already healthy: no-op
     let listing = try await mcp.callTool("list_directory", ["path": .string(root)])
     #expect(listing.ok && listing.text.contains("한글 메모.txt"))
     await mcp.close()

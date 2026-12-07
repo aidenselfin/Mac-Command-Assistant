@@ -85,13 +85,12 @@ private struct ChatPanel: View {
         .background(Color(nsColor: .textBackgroundColor))
         .overlay {
             if draft.dropTargeted {
-                let canAccept = backend.idle || (!backend.online && backend.state != "STOPPED")
+                let canAccept = backend.idle || !backend.online
                 let tint: Color = canAccept ? .accentColor : .orange
                 let label = canAccept
-                    ? "여기에 파일을 놓아 첨부하세요"
-                    : (backend.state == "STOPPED" ? "연결을 다시 시작한 뒤 첨부하세요"
-                       : (backend.state == "WAITING_USER_INPUT" ? "질문에 먼저 답한 뒤에 첨부할 수 있어요"
-                          : "작업이 끝난 뒤에 첨부할 수 있어요"))
+                    ? (backend.online ? "여기에 파일을 놓아 첨부하세요" : "놓으면 다시 연결한 뒤 첨부해요")
+                    : (backend.state == "WAITING_USER_INPUT" ? "질문에 먼저 답한 뒤에 첨부할 수 있어요"
+                       : "작업이 끝난 뒤에 첨부할 수 있어요")
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(tint.opacity(0.08))

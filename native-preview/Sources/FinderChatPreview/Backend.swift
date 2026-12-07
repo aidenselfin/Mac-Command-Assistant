@@ -266,6 +266,7 @@ final class Backend: ObservableObject {
             case "rejected":
                 pending = false
                 transcribing = false
+                userCancelled = false
                 if let clip = voiceClip { try? FileManager.default.removeItem(at: clip) }
                 append("error", text)
             case "transcript":
@@ -321,13 +322,9 @@ final class Backend: ObservableObject {
         dragFiles.removeAll { $0.standardizedFileURL.path == target }
     }
 
-    /// Attach a file dropped or picked by the user; wakes a sleeping backend automatically.
+    /// Attach a file dropped or picked by the user; wakes a sleeping or stopped backend automatically.
     func attachFile(_ path: String) {
         if !online {
-            if state == "STOPPED" {
-                append("error", "연결이 종료되어 파일을 첨부할 수 없어요. 메뉴에서 연결을 다시 시작해 주세요.")
-                return
-            }
             wake { [weak self] in self?.attachFile(path) }
             return
         }
@@ -482,6 +479,7 @@ final class Backend: ObservableObject {
     }
 
     func shutdown(_ finished: @escaping @MainActor () -> Void) {
+        userCancelled = false  // intentional shutdown (sleep, restart, quit) must never auto-restart
         guard let child = process else { finished(); return }
         _ = send("shutdown")
         let handle = input

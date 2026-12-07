@@ -152,11 +152,13 @@ final class Flag: @unchecked Sendable {  // fields behind `lock`
 public protocol RuntimeManager: ToolGateway {
     func connect() async throws
     func close() async
-    func ensureConnected() async throws
+    @discardableResult
+    func ensureConnected() async throws -> Bool
 }
 
 public extension RuntimeManager {
-    func ensureConnected() async throws {}
+    @discardableResult
+    func ensureConnected() async throws -> Bool { false }
 }
 
 extension MCPManager: RuntimeManager {}
@@ -343,7 +345,13 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
     ) async -> UIMessage? {
         do {
             if let manager = lock.withLock({ activeManager }) {
-                try? await manager.ensureConnected()
+                do {
+                    if try await manager.ensureConnected() {
+                        send(.notice("파일 도구 연결을 다시 열었어요."))
+                    }
+                } catch {
+                    send(.notice("파일 도구에 다시 연결하지 못했어요. ⋯ → 연결 다시 시작을 눌러 주세요."))
+                }
             }
             return .outcome(try await action(controller))
         } catch where Task.isCancelled || error is CancellationError {

@@ -117,7 +117,8 @@ final class FakeManager: RuntimeManager, @unchecked Sendable {  // fields behind
     var closed: Bool { lock.withLock { closes > 0 } }
 
     func connect() async throws { lock.withLock { connects += 1 } }
-    func ensureConnected() async throws { lock.withLock { ensures += 1 } }
+    @discardableResult
+    func ensureConnected() async throws -> Bool { lock.withLock { ensures += 1 }; return false }
     func close() async { lock.withLock { closes += 1 } }
     func listTools() async throws -> [ToolDefinition] { lock.withLock { lists += 1; return tools } }
     func callTool(_ name: String, _ arguments: JSON) async throws -> ToolResult {

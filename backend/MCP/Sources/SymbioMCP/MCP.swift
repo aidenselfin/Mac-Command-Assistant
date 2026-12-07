@@ -15,11 +15,13 @@ public protocol ToolGateway: Sendable {
 public protocol ManagedMCPClient: ToolGateway {
     func connect() async throws
     func close() async
-    func ensureConnected() async throws
+    @discardableResult
+    func ensureConnected() async throws -> Bool
 }
 
 public extension ManagedMCPClient {
-    func ensureConnected() async throws {}
+    @discardableResult
+    func ensureConnected() async throws -> Bool { false }
 }
 
 /// Repo root is five levels above this file (backend/MCP/Sources/SymbioMCP/MCP.swift).
@@ -300,6 +302,7 @@ public actor MCPClient: ManagedMCPClient {
 
     /// Test seam: what a successful `connect()` leaves behind.
     func install(session: any MCPSession, tools: [ToolDefinition], roots: [String]) {
+        if let previous = self.session { Task { await previous.close() } }
         self.session = session
         self.tools = tools
         self.roots = roots
@@ -377,10 +380,24 @@ public actor MCPClient: ManagedMCPClient {
     }
 
     /// Reconnects a failed real stdio session before the next command (never mid-command).
-    public func ensureConnected() async throws {
-        guard (failed || session == nil), !connecting else { return }
-        await close()
-        try await connect()
+    /// Returns true when a reconnection actually ran.
+    @discardableResult
+    public func ensureConnected() async throws -> Bool {
+        guard failed || session == nil else { return false }
+        await lock.acquire()
+        do {
+            guard failed || session == nil else {
+                await lock.release()
+                return false
+            }
+            await close()
+            try await connect()
+            await lock.release()
+            return true
+        } catch {
+            await lock.release()
+            throw error
+        }
     }
 
     private func reset() {
