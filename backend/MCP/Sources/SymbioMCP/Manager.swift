@@ -68,6 +68,17 @@ public actor MCPManager: ToolGateway {
         connecting = false
     }
 
+    public func ensureConnected() async throws {
+        await lock.acquire()
+        do {
+            for (_, client) in connected { try await client.ensureConnected() }
+            await lock.release()
+        } catch {
+            await lock.release()
+            throw error
+        }
+    }
+
     /// Python `async with manager.connect():` — always closes, even when `body` throws.
     @discardableResult
     public nonisolated func withConnection<T: Sendable>(_ body: @Sendable (MCPManager) async throws -> T) async throws -> T {

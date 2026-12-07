@@ -152,6 +152,11 @@ final class Flag: @unchecked Sendable {  // fields behind `lock`
 public protocol RuntimeManager: ToolGateway {
     func connect() async throws
     func close() async
+    func ensureConnected() async throws
+}
+
+public extension RuntimeManager {
+    func ensureConnected() async throws {}
 }
 
 extension MCPManager: RuntimeManager {}
@@ -232,6 +237,7 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
     private let lock = NSLock()
     private var lifecycle: Task<Void, Never>?
     private var controller: RuntimeController?
+    private var activeManager: (any RuntimeManager)?
     private var active: (id: UUID, task: Task<Void, Never>)?
     private var ready = false
     private var preShutdown = false
@@ -336,6 +342,9 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
         _ action: @Sendable (RuntimeController) async throws -> RuntimeResult, _ controller: RuntimeController
     ) async -> UIMessage? {
         do {
+            if let manager = lock.withLock({ activeManager }) {
+                try? await manager.ensureConnected()
+            }
             return .outcome(try await action(controller))
         } catch where Task.isCancelled || error is CancellationError {
             return nil
@@ -387,6 +396,7 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
                 plannerEventObserver: { send(.plannerEvent($0)) }, feedback: feedback.map(FeedbackAdapter.init))
             let stopping = lock.withLock {
                 self.controller = controller
+                self.activeManager = gateway
                 ready = true
                 return preShutdown
             }
@@ -404,6 +414,7 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
         let close = lock.withLock {
             ready = false
             controller = nil
+            activeManager = nil
             active = nil
             return closeAfterStop
         }

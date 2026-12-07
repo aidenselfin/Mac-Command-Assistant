@@ -45,6 +45,8 @@ final class Backend: ObservableObject {
     private static let sleepAfter: Duration = .seconds(600)
     private var sleepTimer: Task<Void, Never>?
     private var asleep = false
+    private var userCancelled = false
+    private var reattachOnWake: String?
     private var observing = false
     /// Work that arrived while the backend was asleep or starting; runs once it reports a state.
     private var whenOnline: [() -> Void] = []
@@ -97,7 +99,21 @@ final class Backend: ObservableObject {
 
     func start() {
         guard process == nil else { return }
+        let wasAsleep = asleep
         asleep = false
+        userCancelled = false
+        if !wasAsleep {
+            attachment = nil
+            reattachOnWake = nil
+        } else if let saved = reattachOnWake ?? attachment {
+            reattachOnWake = nil
+            var info = stat()
+            if lstat(saved, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG {
+                whenOnline.append { [weak self] in self?.attachFile(saved) }
+            } else {
+                attachment = nil
+            }
+        }
         if !observing {
             observing = true
             // Showing the chips depends on whether the chat window is up, which changes without any event.
@@ -162,8 +178,13 @@ final class Backend: ObservableObject {
                     self.approval = nil
                     self.choices = []
                     self.state = self.asleep ? "SLEEPING" : "STOPPED"
-                    // Woken while the old process was still shutting down. A crash drops the queue instead.
-                    if self.asleep, !self.whenOnline.isEmpty { self.start() } else if !self.asleep {
+                    // Woken while shutting down, or stopped by user cancel: restart automatically.
+                    let shouldRestart = (self.asleep && !self.whenOnline.isEmpty) || self.userCancelled
+                    self.userCancelled = false
+                    if shouldRestart {
+                        self.start()
+                    } else if !self.asleep {
+                        self.attachment = nil
                         self.whenOnline = []
                     }
                 }
@@ -202,7 +223,12 @@ final class Backend: ObservableObject {
             case "tool": tool = value["name"] as? String ?? ""
             case "approval":
                 pending = false
-                approval = try? JSONDecoder().decode(Approval.self, from: line)
+                if let decoded = try? JSONDecoder().decode(Approval.self, from: line) {
+                    approval = decoded
+                } else {
+                    append("error", "승인 정보를 읽지 못해 요청을 취소했습니다.")
+                    _ = send("cancel")
+                }
             case "clarification":
                 pending = false
                 append("assistant", text)
@@ -242,7 +268,14 @@ final class Backend: ObservableObject {
                 else { submit(text) }
             case "notice": append("notice", text)
             case "_test" where UITest.active: UITest.handle(value)
-            case "stopped": online = false; pending = false; approval = nil; choices = []
+            case "stopped":
+                input = nil
+                online = false
+                pending = false
+                approval = nil
+                choices = []
+                tool = ""
+                state = asleep ? "SLEEPING" : "STOPPED"
             default: break
             }
         }
@@ -272,6 +305,12 @@ final class Backend: ObservableObject {
         if !dragFiles.isEmpty, FileBox.shared.shownFiles != nil { FileBox.shared.show(dragFiles) }
     }
 
+    /// Called by FileBox when a chip is closed or dropped so Backend.dragFiles stays in sync.
+    func syncRemovedDragFile(_ file: URL) {
+        let target = file.standardizedFileURL.path
+        dragFiles.removeAll { $0.standardizedFileURL.path == target }
+    }
+
     /// Attach a file dropped or picked by the user; wakes a sleeping backend automatically.
     func attachFile(_ path: String) {
         if !online {
@@ -282,11 +321,24 @@ final class Backend: ObservableObject {
             wake { [weak self] in self?.attachFile(path) }
             return
         }
+        if state == "WAITING_USER_INPUT" {
+            append("error", "질문에 먼저 답한 뒤에 파일을 놓아 주세요.")
+            return
+        }
         guard idle else {
             append("error", "작업이 끝난 뒤에 파일을 놓아 주세요.")
             return
         }
         _ = send("attach", fields: ["path": path])
+    }
+
+    /// Force-restart the backend process (works even if the process appears online but MCP timed out).
+    func restart() {
+        asleep = false
+        userCancelled = false
+        reattachOnWake = nil
+        whenOnline = []
+        shutdown { [weak self] in self?.start() }
     }
 
     func append(_ role: String, _ text: String) {
@@ -298,7 +350,14 @@ final class Backend: ObservableObject {
     @discardableResult
     func send(_ action: String, fields: [String: Any] = [:]) -> Bool {
         guard let input else { return false }
-        if action == "cancel", transcribing { voiceCancelled = true }
+        if action == "cancel" {
+            if transcribing {
+                voiceCancelled = true
+            } else if state != "WAITING_APPROVAL" && state != "WAITING_USER_INPUT" {
+                // Active cancel shuts down the worker cleanly; auto-restart so the app stays usable.
+                userCancelled = true
+            }
+        }
         do {
             var value = fields
             value["action"] = action
@@ -404,6 +463,7 @@ final class Backend: ObservableObject {
             }
             // ponytail: the backend's follow-up memory goes with it; the shown chat stays.
             asleep = true
+            reattachOnWake = attachment
             shutdown {}
         }
     }
@@ -411,10 +471,16 @@ final class Backend: ObservableObject {
     func shutdown(_ finished: @escaping @MainActor () -> Void) {
         guard let child = process else { finished(); return }
         _ = send("shutdown")
-        try? input?.close()
-        Task.detached {
+        let handle = input
+        input = nil
+        online = false
+        try? handle?.close()
+        Task.detached { [weak self] in
             child.waitUntilExit()
-            await finished()
+            await MainActor.run {
+                if self?.process === child { self?.process = nil }
+                finished()
+            }
         }
     }
 }
@@ -427,6 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        signal(SIGPIPE, SIG_IGN)  // writing to a dying backend pipe must return an error, never crash the app
         NSApp.setActivationPolicy(.accessory)  // menu bar only, no Dock icon
         Backend.shared.start()
         guard !UITest.active else { return }  // a test run must not catch the user's keys or add a menu icon

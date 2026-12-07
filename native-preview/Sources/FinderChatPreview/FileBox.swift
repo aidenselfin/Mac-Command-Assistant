@@ -55,6 +55,7 @@ final class FileBox {
         let rest = files.filter { $0.standardizedFileURL.path != targetPath }
         guard rest.count != files.count else { return }
         show(rest)
+        Backend.shared.syncRemovedDragFile(target)
     }
 
     private func row(_ file: URL, index: Int, y: CGFloat, showParent: Bool) -> NSView {
@@ -185,7 +186,8 @@ private final class FileChip: NSView, NSDraggingSource {
 
     func draggingSession(_ session: NSDraggingSession,
                          sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? [.copy, .generic] : .copy
+        // Strictly .copy: including .generic lets Finder move files out of allowed folders on the same volume.
+        .copy
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint,

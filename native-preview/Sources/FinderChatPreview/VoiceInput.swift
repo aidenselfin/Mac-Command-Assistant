@@ -166,9 +166,14 @@ final class VoiceInput: ObservableObject {
         recorder = nil
         current.stop()
         // A tap shorter than this is an accidental press, not a command.
-        // Nothing but silence: drop it so no "transcribing" state or wrong text ever appears.
-        if Date().timeIntervalSince(started) < 0.4 || loudest < Self.speechFloor {
+        if Date().timeIntervalSince(started) < 0.4 {
             try? FileManager.default.removeItem(at: current.url)
+            return
+        }
+        // Held long enough to speak, but nothing above the noise floor: tell the user instead of silent drop.
+        if loudest < Self.speechFloor {
+            try? FileManager.default.removeItem(at: current.url)
+            Toast.shared.show("error", "목소리가 들리지 않았어요. 마이크 입력을 확인해 주세요.")
             return
         }
         let clip = current.url

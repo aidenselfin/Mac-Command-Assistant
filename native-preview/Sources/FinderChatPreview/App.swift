@@ -89,7 +89,9 @@ private struct ChatPanel: View {
                 let tint: Color = canAccept ? .accentColor : .orange
                 let label = canAccept
                     ? "여기에 파일을 놓아 첨부하세요"
-                    : (backend.state == "STOPPED" ? "연결을 다시 시작한 뒤 첨부하세요" : "작업이 끝난 뒤에 첨부할 수 있어요")
+                    : (backend.state == "STOPPED" ? "연결을 다시 시작한 뒤 첨부하세요"
+                       : (backend.state == "WAITING_USER_INPUT" ? "질문에 먼저 답한 뒤에 첨부할 수 있어요"
+                          : "작업이 끝난 뒤에 첨부할 수 있어요"))
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(tint.opacity(0.08))
@@ -113,8 +115,8 @@ private struct ChatPanel: View {
                     Button("최근 작업 되돌리기", systemImage: "arrow.uturn.backward") {
                         if backend.send("undo") { backend.pending = true }
                     }.disabled(!backend.idle)
-                    Button("연결 다시 시작", systemImage: "arrow.clockwise") { backend.start() }
-                        .disabled(backend.online)
+                    Button("연결 다시 시작", systemImage: "arrow.clockwise") { backend.restart() }
+                        .disabled(backend.state == "STARTING")
                 } label: { Image(systemName: "ellipsis") }
             }
         }
@@ -313,8 +315,30 @@ private struct ChatPanel: View {
 
     private func submit() {
         guard backend.canSubmit else { return }
+        let trimmed = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // If Finder dropped a file onto the focused TextField as a raw path/file-URL, attach it safely.
+        if backend.idle, let path = droppedPathText(trimmed) {
+            draft.text = ""
+            backend.attachFile(path)
+            return
+        }
         backend.submit(draft.text)
         draft.text = ""
+    }
+
+    private func droppedPathText(_ text: String) -> String? {
+        guard !text.isEmpty, !text.contains("\n") else { return nil }
+        let candidate: String
+        if text.hasPrefix("file://"), let url = URL(string: text), url.isFileURL {
+            candidate = ((url as NSURL).filePathURL ?? url).standardizedFileURL.path
+        } else if text.hasPrefix("/") {
+            candidate = URL(fileURLWithPath: text).standardizedFileURL.path
+        } else {
+            return nil
+        }
+        var info = stat()
+        guard lstat(candidate, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        return candidate
     }
 
     private func attach() {
@@ -333,19 +357,29 @@ private struct ChatPanel: View {
 }
 
 /// Extracts a regular file path from a dropped NSItemProvider, handling Finder's Data/file-reference URLs.
+private func parseDroppedURL(_ item: (any NSSecureCoding)?) -> URL? {
+    switch item {
+    case let data as Data:
+        return URL(dataRepresentation: data, relativeTo: nil)
+            ?? String(data: data, encoding: .utf8).flatMap { raw in
+                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.hasPrefix("/") ? URL(fileURLWithPath: trimmed) : URL(string: trimmed)
+            }
+    case let url as URL:
+        return url
+    case let nsurl as NSURL:
+        return nsurl as URL
+    case let text as String:
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.hasPrefix("/") ? URL(fileURLWithPath: trimmed) : URL(string: trimmed)
+    default:
+        return nil
+    }
+}
+
 private func extractDroppedFilePath(from provider: NSItemProvider, completion: @escaping @Sendable (String?) -> Void) {
     provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-        let parsed: URL? = switch item {
-        case let data as Data:
-            URL(dataRepresentation: data, relativeTo: nil)
-                ?? String(data: data, encoding: .utf8).flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        case let url as URL: url
-        case let nsurl as NSURL: nsurl as URL
-        case let text as String:
-            URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? URL(fileURLWithPath: text)
-        default: nil
-        }
-        guard let url = parsed, url.isFileURL else {
+        guard let url = parseDroppedURL(item), url.isFileURL else {
             completion(nil)
             return
         }

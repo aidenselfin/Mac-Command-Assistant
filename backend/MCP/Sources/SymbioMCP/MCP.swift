@@ -15,6 +15,11 @@ public protocol ToolGateway: Sendable {
 public protocol ManagedMCPClient: ToolGateway {
     func connect() async throws
     func close() async
+    func ensureConnected() async throws
+}
+
+public extension ManagedMCPClient {
+    func ensureConnected() async throws {}
 }
 
 /// Repo root is five levels above this file (backend/MCP/Sources/SymbioMCP/MCP.swift).
@@ -369,6 +374,13 @@ public actor MCPClient: ManagedMCPClient {
     public func close() async {
         await session?.close()
         reset()
+    }
+
+    /// Reconnects a failed real stdio session before the next command (never mid-command).
+    public func ensureConnected() async throws {
+        guard (failed || session == nil), !connecting else { return }
+        await close()
+        try await connect()
     }
 
     private func reset() {

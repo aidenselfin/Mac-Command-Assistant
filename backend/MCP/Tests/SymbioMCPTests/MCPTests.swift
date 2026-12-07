@@ -305,3 +305,16 @@ let serverInstalled = FileManager.default.fileExists(atPath: serverEntrypoint.pa
     await mcp.close()
     await #expect { try await mcp.listTools() } throws: { _ in true }
 }
+
+@Test(.enabled(if: serverInstalled)) func ensureConnectedRecoversAfterTimeout() async throws {
+    let root = makeRoot()
+    let failing = FakeSession { throw RPCError(code: 408, message: "timeout") }
+    let mcp = try await client(root, session: failing)
+    await #expect { try await mcp.callTool("list_directory", ["path": .string(root)]) } throws: {
+        if case .timeout = $0 as? ToolError { true } else { false }
+    }
+    try await mcp.ensureConnected()
+    let listing = try await mcp.callTool("list_directory", ["path": .string(root)])
+    #expect(listing.ok && listing.text.contains("한글 메모.txt"))
+    await mcp.close()
+}
