@@ -90,6 +90,7 @@ actor StdioSession: MCPSession {
     private var pending: [Int: CheckedContinuation<JSON, any Error>] = [:]
     private var nextID = 0
     private var closed = false
+    private var readSource: (any DispatchSourceRead)?
     private var reader: Task<Void, Never>?
 
     init(arguments: [String]) throws {
@@ -134,8 +135,13 @@ actor StdioSession: MCPSession {
             kill(process.processIdentifier, SIGKILL)
         }
         if process.isRunning { process.waitUntilExit() }
-        try? output.close()
-        reader?.cancel()
+        if let source = readSource {
+            readSource = nil
+            source.cancel()
+        } else {
+            try? output.close()
+        }
+        await reader?.value
         reader = nil
         finish()
     }
@@ -143,27 +149,54 @@ actor StdioSession: MCPSession {
     private func startReading() {
         // MCP stdio frames JSON-RPC messages strictly by LF ('\n'); Foundation's bytes.lines splits
         // on U+2028/U+2029/U+0085 too, which corrupts file contents containing those characters.
-        // Read raw bytes via FileHandle.AsyncBytes so we never block Swift's cooperative thread pool.
-        reader = Task { [weak self, output] in
-            var buffered: [UInt8] = []
-            do {
-                for try await byte in output.bytes {
-                    if byte == 0x0A {
-                        if buffered.last == 0x0D { buffered.removeLast() }
-                        let line = String(decoding: buffered, as: UTF8.self)
-                        buffered.removeAll(keepingCapacity: true)
-                        await self?.receive(line)
-                    } else {
-                        buffered.append(byte)
+        // Use a non-blocking DispatchSourceRead so we never block Swift's cooperative thread pool
+        // and only close the pipe fd in the cancel handler after all reads have drained.
+        let fd = output.fileDescriptor
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
+        let (stream, continuation) = AsyncStream<String>.makeStream()
+        let queue = DispatchQueue(label: "symbio.mcp.stdio")
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        var buffered = Data()
+        var chunk = [UInt8](repeating: 0, count: 65536)
+        source.setEventHandler {
+            while true {
+                let count = Darwin.read(fd, &chunk, chunk.count)
+                if count > 0 {
+                    buffered.append(contentsOf: chunk[..<count])
+                    while let newline = buffered.firstIndex(of: 0x0A) {
+                        var slice = buffered[buffered.startIndex..<newline]
+                        if slice.last == 0x0D { slice = slice.dropLast() }
+                        continuation.yield(String(decoding: slice, as: UTF8.self))
+                        buffered = Data(buffered[(newline + 1)...])
                     }
+                } else if count == 0 {
+                    if !buffered.isEmpty {
+                        continuation.yield(String(decoding: buffered, as: UTF8.self))
+                        buffered.removeAll()
+                    }
+                    source.cancel()
+                    break
+                } else {
+                    if errno == EINTR { continue }
+                    if errno == EAGAIN || errno == EWOULDBLOCK { break }
+                    source.cancel()
+                    break
                 }
-            } catch {}
-            if !buffered.isEmpty {
-                let line = String(decoding: buffered, as: UTF8.self)
+            }
+        }
+        source.setCancelHandler { [output] in
+            try? output.close()
+            continuation.finish()
+        }
+        readSource = source
+        reader = Task { [weak self] in
+            for await line in stream {
                 await self?.receive(line)
             }
             await self?.finish()
         }
+        source.resume()
     }
 
     private func request(_ method: String, _ params: JSON) async throws -> JSON {
