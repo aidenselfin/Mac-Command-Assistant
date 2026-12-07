@@ -177,7 +177,8 @@ func malformedCommandsDoNotReachTheWorker(_ payload: JSON?) {
 }
 
 @Test func cancelWhenAlreadyIdleIsSilentlyIgnored() {
-    let (bridge, _, events) = makeBridge()
+    let (bridge, worker, events) = makeBridge()
+    worker.accepts = false  // 실행 중 작업이 없을 때의 AsyncRuntimeWorker 동작 재현
     bridge.state = .idle
     let countBefore = events.all.count
     #expect(bridge.command(["action": "cancel"]))

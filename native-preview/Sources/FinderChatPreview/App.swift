@@ -4,7 +4,9 @@ import UniformTypeIdentifiers
 
 final class Draft: ObservableObject {
     @Published var text = ""
-    @Published var dropTargeted = false
+    @Published var panelDropTargeted = false
+    @Published var fieldDropTargeted = false
+    var dropTargeted: Bool { panelDropTargeted || fieldDropTargeted }
 }
 
 @main
@@ -90,7 +92,8 @@ private struct ChatPanel: View {
                 let label = canAccept
                     ? (backend.online ? "여기에 파일을 놓아 첨부하세요" : "놓으면 다시 연결한 뒤 첨부해요")
                     : (backend.state == "WAITING_USER_INPUT" ? "질문에 먼저 답한 뒤에 첨부할 수 있어요"
-                       : "작업이 끝난 뒤에 첨부할 수 있어요")
+                       : (backend.state == "WAITING_APPROVAL" ? "승인 여부를 먼저 선택한 뒤에 첨부할 수 있어요"
+                          : "작업이 끝난 뒤에 첨부할 수 있어요"))
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(tint.opacity(0.08))
@@ -112,7 +115,10 @@ private struct ChatPanel: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("최근 작업 되돌리기", systemImage: "arrow.uturn.backward") {
-                        if backend.send("undo") { backend.pending = true }
+                        if backend.send("undo") {
+                            backend.pending = true
+                            Toast.shared.thinking("되돌리는 중…")
+                        }
                     }.disabled(!backend.idle)
                     Button("연결 다시 시작", systemImage: "arrow.clockwise") { backend.restart() }
                         .disabled(backend.state == "STARTING")
@@ -120,10 +126,12 @@ private struct ChatPanel: View {
             }
         }
         .task { backend.start(); voice.install() }
-        .onDrop(of: [.fileURL], isTargeted: $draft.dropTargeted) { handleDrop($0) }
+        .onDrop(of: [.fileURL], isTargeted: $draft.panelDropTargeted) { handleDrop($0) }
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        draft.panelDropTargeted = false
+        draft.fieldDropTargeted = false
         guard !providers.isEmpty else { return false }
         if providers.count > 1 {
             backend.append("error", "파일은 한 번에 하나씩만 첨부할 수 있어요.")
@@ -303,10 +311,11 @@ private struct ChatPanel: View {
                 TextField(backend.state == "WAITING_USER_INPUT" ? "답변을 입력하세요" : "명령을 입력하세요",
                           text: $draft.text, axis: .vertical)
                     .textFieldStyle(.plain).lineLimit(1...3).onSubmit(submit)
-                    .onDrop(of: [.fileURL], isTargeted: $draft.dropTargeted) { handleDrop($0) }
+                    .onDrop(of: [.fileURL], isTargeted: $draft.fieldDropTargeted) { handleDrop($0) }
                 Button(action: submit) { Image(systemName: "arrow.up") }
                     .buttonStyle(.borderedProminent).buttonBorderShape(.circle)
-                    .disabled(!backend.canSubmit || draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled((!backend.canSubmit && backend.state != "SLEEPING")
+                              || draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(10)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
@@ -316,15 +325,26 @@ private struct ChatPanel: View {
     }
 
     private func submit() {
+        let raw = draft.text
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if !backend.online, backend.state == "SLEEPING" {
+            draft.text = ""
+            if let path = droppedPathText(trimmed) {
+                backend.attachFile(path)
+            } else {
+                backend.wake { backend.submit(raw) }
+            }
+            return
+        }
         guard backend.canSubmit else { return }
-        let trimmed = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // If Finder dropped a file onto the focused TextField as a raw path/file-URL, attach it safely.
         if backend.idle, let path = droppedPathText(trimmed) {
             draft.text = ""
             backend.attachFile(path)
             return
         }
-        backend.submit(draft.text)
+        backend.submit(raw)
         draft.text = ""
     }
 
@@ -335,7 +355,10 @@ private struct ChatPanel: View {
            text.count >= 2 {
             text = String(text.dropFirst().dropLast())
         }
-        let unescaped = text.replacingOccurrences(of: "\\ ", with: " ")
+        var unescaped = text
+        for ch in [" ", "(", ")", "[", "]", "&", "'", "\"", ";"] {
+            unescaped = unescaped.replacingOccurrences(of: "\\" + ch, with: ch)
+        }
         let candidate: String
         if text.hasPrefix("file://"), let url = URL(string: text), url.isFileURL {
             candidate = ((url as NSURL).filePathURL ?? url).standardizedFileURL.path

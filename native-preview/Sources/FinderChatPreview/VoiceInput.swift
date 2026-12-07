@@ -95,8 +95,13 @@ final class VoiceInput: ObservableObject {
 
     private func begin() {
         let backend = Backend.shared
-        // An offline backend (asleep) starts now and is ready by the time the key is let go.
-        guard enabled, !recording, backend.canSubmit || !backend.online, !UITest.active else { return }
+        guard enabled, !recording, !UITest.active else { return }
+        if backend.online, !backend.canSubmit {
+            if backend.state == "WAITING_APPROVAL" {
+                Toast.shared.show("notice", "승인 카드를 먼저 선택해 주세요.")
+            }
+            return
+        }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
         case .notDetermined:

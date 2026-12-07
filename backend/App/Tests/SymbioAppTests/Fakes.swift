@@ -107,9 +107,9 @@ final class FakeManager: RuntimeManager, @unchecked Sendable {  // fields behind
     let tools: [ToolDefinition]
     private var recorded: [String] = []
     private var connects = 0, lists = 0, closes = 0, ensures = 0
-    private var reconnectResults: [Bool]
+    private var reconnectResults: [Result<Bool, any Error>]
 
-    init(tools: [ToolDefinition] = [], reconnectResults: [Bool] = []) {
+    init(tools: [ToolDefinition] = [], reconnectResults: [Result<Bool, any Error>] = []) {
         self.tools = tools
         self.reconnectResults = reconnectResults
     }
@@ -123,10 +123,11 @@ final class FakeManager: RuntimeManager, @unchecked Sendable {  // fields behind
     func connect() async throws { lock.withLock { connects += 1 } }
     @discardableResult
     func ensureConnected() async throws -> Bool {
-        lock.withLock {
+        let next: Result<Bool, any Error> = lock.withLock {
             ensures += 1
-            return reconnectResults.isEmpty ? false : reconnectResults.removeFirst()
+            return reconnectResults.isEmpty ? .success(false) : reconnectResults.removeFirst()
         }
+        return try next.get()
     }
     func close() async { lock.withLock { closes += 1 } }
     func listTools() async throws -> [ToolDefinition] { lock.withLock { lists += 1; return tools } }

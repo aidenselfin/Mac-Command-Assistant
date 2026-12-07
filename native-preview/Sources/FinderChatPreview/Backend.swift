@@ -42,9 +42,10 @@ final class Backend: ObservableObject {
     private var voiceCancelled = false
     private var session = UUID()
     /// Idle this long, the backend and its Node helper (~160MB) stop; the next use starts them.
-    private static let sleepAfter: Duration = .seconds(600)
+    private static let sleepAfter: Duration = .seconds(3600)
     private var sleepTimer: Task<Void, Never>?
     private var asleep = false
+    private var wakeRequested = false
     private var userCancelled = false
     private var reattachOnWake: String?
     private var observing = false
@@ -101,6 +102,7 @@ final class Backend: ObservableObject {
         guard process == nil else { return }
         let wasAsleep = asleep
         asleep = false
+        wakeRequested = false
         userCancelled = false
         if !wasAsleep {
             attachment = nil
@@ -189,8 +191,9 @@ final class Backend: ObservableObject {
                     self.choices = []
                     self.state = self.asleep ? "SLEEPING" : "STOPPED"
                     // Woken while shutting down, or stopped by user cancel: restart automatically.
-                    let shouldRestart = (self.asleep && !self.whenOnline.isEmpty) || self.userCancelled
+                    let shouldRestart = (self.asleep && (!self.whenOnline.isEmpty || self.wakeRequested)) || self.userCancelled
                     self.userCancelled = false
+                    self.wakeRequested = false
                     if shouldRestart {
                         self.start()
                     } else if !self.asleep {
@@ -223,7 +226,10 @@ final class Backend: ObservableObject {
             case "state":
                 state = value["state"] as? String ?? "STARTING"
                 online = true
-                if state == "IDLE", resetWhenIdle { pending = false; newConversation() }
+                if state == "IDLE" {
+                    userCancelled = false
+                    if resetWhenIdle { pending = false; newConversation() }
+                }
                 if canSubmit {
                     let queued = whenOnline
                     whenOnline = []
@@ -233,6 +239,7 @@ final class Backend: ObservableObject {
             case "tool": tool = value["name"] as? String ?? ""
             case "approval":
                 pending = false
+                userCancelled = false
                 if let decoded = try? JSONDecoder().decode(Approval.self, from: line) {
                     approval = decoded
                 } else {
@@ -241,10 +248,12 @@ final class Backend: ObservableObject {
                 }
             case "clarification":
                 pending = false
+                userCancelled = false
                 append("assistant", text)
                 choices = value["choices"] as? [String] ?? []
             case "completed", "error":
                 pending = false
+                userCancelled = false
                 approval = nil
                 choices = []
                 tool = ""
@@ -268,15 +277,22 @@ final class Backend: ObservableObject {
                 transcribing = false
                 userCancelled = false
                 if let clip = voiceClip { try? FileManager.default.removeItem(at: clip) }
+                voiceClip = nil
                 append("error", text)
             case "transcript":
                 pending = false
                 transcribing = false
+                voiceClip = nil
                 let cancelled = voiceCancelled
                 voiceCancelled = false
                 if cancelled { break }
-                if let problem = value["error"] as? String { append("error", problem) }
-                else { submit(text) }
+                if let problem = value["error"] as? String {
+                    append("error", problem)
+                } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Toast.shared.show("notice", "음성을 알아듣지 못했어요. 다시 말씀해 주세요.")
+                } else {
+                    submit(text)
+                }
             case "notice": append("notice", text)
             case "_test" where UITest.active: UITest.handle(value)
             case "stopped":
@@ -332,6 +348,10 @@ final class Backend: ObservableObject {
             append("error", "질문에 먼저 답한 뒤에 파일을 놓아 주세요.")
             return
         }
+        if state == "WAITING_APPROVAL" {
+            append("error", "승인 여부를 먼저 선택한 뒤에 파일을 놓아 주세요.")
+            return
+        }
         guard idle else {
             append("error", "작업이 끝난 뒤에 파일을 놓아 주세요.")
             return
@@ -342,11 +362,17 @@ final class Backend: ObservableObject {
     /// Force-restart the backend process (works even if the process appears online but MCP timed out).
     func restart() {
         asleep = false
+        wakeRequested = false
         userCancelled = false
         reattachOnWake = nil
         attachment = nil
         dragFiles = []
         whenOnline = []
+        pending = false
+        approval = nil
+        choices = []
+        tool = ""
+        state = "STARTING"
         shutdown { [weak self] in self?.start() }
     }
 
@@ -420,7 +446,7 @@ final class Backend: ObservableObject {
 
     /// ⌘⇧R·⌘⇧L: the backend lists files itself; they come back as floating drag chips on the right.
     func quickList(_ sort: String, _ label: String) {
-        if !online, state != "STOPPED" {
+        if !online {
             wake { [weak self] in self?.quickList(sort, label) }
             return
         }
@@ -432,9 +458,15 @@ final class Backend: ObservableObject {
 
     /// Hand a finished recording to the backend; it comes back as a `transcript` event.
     func sendVoice(_ clip: URL) {
-        guard canSubmit, send("voice", fields: ["path": clip.path]) else {
+        guard canSubmit else {
             try? FileManager.default.removeItem(at: clip)
-            Toast.shared.show("error", "이전 작업이 끝난 뒤에 다시 말씀해 주세요.")
+            Toast.shared.show("error", state == "WAITING_APPROVAL"
+                ? "승인 카드를 먼저 선택해 주세요."
+                : "이전 작업이 끝난 뒤에 다시 말씀해 주세요.")
+            return
+        }
+        guard send("voice", fields: ["path": clip.path]) else {
+            try? FileManager.default.removeItem(at: clip)
             return
         }
         voiceClip = clip
@@ -456,6 +488,7 @@ final class Backend: ObservableObject {
     /// Starts a sleeping backend. `action` runs now if it is up, else once it reports its first state.
     func wake(then action: (() -> Void)? = nil) {
         if online { action?(); return }
+        wakeRequested = true
         if let action { whenOnline.append(action) }
         start()  // no-op while already starting
     }

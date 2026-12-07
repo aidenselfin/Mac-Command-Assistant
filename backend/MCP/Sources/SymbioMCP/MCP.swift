@@ -74,9 +74,14 @@ struct TimeoutMarker: Error {}
 
 /// The two requests MCPClient makes after startup; a seam so tests can stand in for the server.
 protocol MCPSession: Sendable {
+    var isClosed: Bool { get async }
     func listTools(cursor: String?) async throws -> JSON
     func callTool(_ name: String, _ arguments: JSON) async throws -> JSON
     func close() async
+}
+
+extension MCPSession {
+    var isClosed: Bool { false }
 }
 
 /// Runs `op` with a deadline; the losing child is cancelled (Python `asyncio.timeout`).
@@ -97,6 +102,7 @@ actor StdioSession: MCPSession {
     private var pending: [Int: CheckedContinuation<JSON, any Error>] = [:]
     private var nextID = 0
     private var closed = false
+    var isClosed: Bool { closed }
     private var readSource: (any DispatchSourceRead)?
     private var reader: Task<Void, Never>?
 
@@ -379,14 +385,19 @@ public actor MCPClient: ManagedMCPClient {
         reset()
     }
 
-    /// Reconnects a failed real stdio session before the next command (never mid-command).
+    private func needsReconnect() async -> Bool {
+        if failed || session == nil { return true }
+        return await session?.isClosed ?? true
+    }
+
+    /// Reconnects a failed or closed real stdio session before the next command (never mid-command).
     /// Returns true when a reconnection actually ran.
     @discardableResult
     public func ensureConnected() async throws -> Bool {
-        guard failed || session == nil else { return false }
+        guard await needsReconnect() else { return false }
         await lock.acquire()
         do {
-            guard failed || session == nil else {
+            guard await needsReconnect() else {
                 await lock.release()
                 return false
             }

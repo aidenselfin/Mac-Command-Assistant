@@ -139,8 +139,12 @@ private func until(_ condition: () -> Bool) async {
 }
 
 @Test func workerCallsEnsureConnectedBeforeCommands() async throws {
-    let manager = FakeManager(reconnectResults: [false, true])
-    let model = ScriptedModel([ModelTurn("첫 번째 완료", []), ModelTurn("두 번째 완료", [])])
+    let manager = FakeManager(reconnectResults: [
+        .success(false),
+        .success(true),
+        .failure(Boom(message: "mcp dead")),
+    ])
+    let model = ScriptedModel([ModelTurn("첫 번째 완료", []), ModelTurn("두 번째 완료", []), ModelTurn("실행되면 안 됨", [])])
     let (worker, messages) = worker(try makeConfig(), manager, model)
     worker.start()
     _ = await waitFor(messages, isState)
@@ -151,12 +155,26 @@ private func until(_ condition: () -> Bool) async {
         let (_, seen) = await waitFor(messages, isOutcome)
         allSeen.append(contentsOf: seen)
     }
+    let beforeUndo = manager.ensureCount
+    #expect(worker.undoLastWrite())
+    _ = await waitFor(messages, isOutcome)
+    #expect(manager.ensureCount == beforeUndo)  // local SQLite undo skips MCP reconnect
+
+    // Reconnect failure returns an error immediately without running action(controller) on a dead MCP.
+    #expect(worker.submit("셋째 명령"))
+    let (failedOutcome, _) = await waitFor(messages, isOutcome)
     await worker.shutdown()
-    #expect(manager.ensureCount >= 2)
+
+    #expect(manager.ensureCount == 3)
     #expect(allSeen.contains {
         if case .notice("파일 도구 연결을 다시 열었어요.") = $0 { return true }
         return false
     })
+    guard case let .outcome(.outcome(.error(errorText)))? = failedOutcome else {
+        Issue.record("expected reconnect error outcome, got: \(String(describing: failedOutcome))")
+        return
+    }
+    #expect(errorText.contains("다시 연결하지 못했어요"))
 }
 
 @Test func workerAttachHandlesSpecialCharsAndRejectsPackageAndMissing() async throws {

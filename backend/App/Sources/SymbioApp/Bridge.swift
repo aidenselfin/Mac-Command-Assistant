@@ -203,7 +203,10 @@ public final class NativeBridge: @unchecked Sendable {  // voice fields behind `
                 if _transcribing { voiceCancelled = true }
                 return _transcribing
             }
-            if wasVoice { return true }
+            if wasVoice {
+                voiceTask?.cancel()
+                return true
+            }
             if state == .waitingApproval {
                 return command(["action": "reject", "approval_id": approvalID.map { .string($0) } ?? .null])
             }

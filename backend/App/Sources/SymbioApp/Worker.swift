@@ -277,7 +277,7 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
     public func submit(_ text: String) -> Bool { dispatch { try await $0.submit(text) } }
     public func approvePending() -> Bool { dispatch { try await $0.approvePending() } }
     public func rejectPending() -> Bool { dispatch { try await $0.rejectPending() } }
-    public func undoLastWrite() -> Bool { dispatch { try await $0.undoLastWrite() } }
+    public func undoLastWrite() -> Bool { dispatch(needsMCP: false) { try await $0.undoLastWrite() } }
 
     public func attach(_ path: String) -> Bool {
         guard let controller = readyController() else { return false }
@@ -324,13 +324,15 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
         lock.withLock { ready ? controller : nil }
     }
 
-    private func dispatch(_ action: @escaping @Sendable (RuntimeController) async throws -> RuntimeResult) -> Bool {
+    private func dispatch(
+        needsMCP: Bool = true, _ action: @escaping @Sendable (RuntimeController) async throws -> RuntimeResult
+    ) -> Bool {
         lock.withLock {
             guard ready, let controller else { return false }
             if active != nil { return true }  // Python schedules it, then drops it
             let id = UUID()
             active = (id, Task.detached { [self] in
-                let message = await perform(action, controller)
+                let message = await perform(action, controller, needsMCP: needsMCP)
                 lock.withLock { if active?.id == id { active = nil } }
                 if let message { send(message) }  // after clearing, so the next command is accepted
                 if case .failure = message { shutdownFlag.fire() }
@@ -341,16 +343,20 @@ public final class AsyncRuntimeWorker: BridgeWorker, @unchecked Sendable {  // f
 
     /// The message the command ends with; nil when it was cancelled.
     private func perform(
-        _ action: @Sendable (RuntimeController) async throws -> RuntimeResult, _ controller: RuntimeController
+        _ action: @Sendable (RuntimeController) async throws -> RuntimeResult, _ controller: RuntimeController,
+        needsMCP: Bool = true
     ) async -> UIMessage? {
         do {
-            if let manager = lock.withLock({ activeManager }) {
+            if needsMCP, let manager = lock.withLock({ activeManager }) {
                 do {
                     if try await manager.ensureConnected() {
                         send(.notice("파일 도구 연결을 다시 열었어요."))
                     }
+                } catch where Task.isCancelled || error is CancellationError {
+                    return nil
                 } catch {
-                    send(.notice("파일 도구에 다시 연결하지 못했어요. ⋯ → 연결 다시 시작을 눌러 주세요."))
+                    return .outcome(.outcome(.error(
+                        "파일 도구에 다시 연결하지 못했어요. ⋯ 메뉴에서 '연결 다시 시작'을 눌러 주세요.")))
                 }
             }
             return .outcome(try await action(controller))

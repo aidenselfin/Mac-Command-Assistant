@@ -21,11 +21,14 @@ actor FakeSession: MCPSession {
     var listCursors: [String?] = []
     var inFlight = 0
     var maxInFlight = 0
+    var closed: Bool
+    var isClosed: Bool { closed }
     let pages: [JSON]
     let behavior: @Sendable () async throws -> JSON
 
-    init(pages: [JSON] = [], behavior: @escaping @Sendable () async throws -> JSON = { ["content": []] }) {
+    init(pages: [JSON] = [], closed: Bool = false, behavior: @escaping @Sendable () async throws -> JSON = { ["content": []] }) {
         self.pages = pages
+        self.closed = closed
         self.behavior = behavior
     }
 
@@ -336,5 +339,12 @@ let serverInstalled = FileManager.default.fileExists(atPath: serverEntrypoint.pa
     #expect(!again)  // already healthy: no-op
     let listing = try await mcp.callTool("list_directory", ["path": .string(root)])
     #expect(listing.ok && listing.text.contains("한글 메모.txt"))
+
+    // Idle EOF (closed session while failed == false) is also preemptively reconnected.
+    await mcp.install(session: FakeSession(closed: true), tools: tools, roots: [root])
+    let preemptive = try await mcp.ensureConnected()
+    #expect(preemptive)
+    let afterPreemptive = try await mcp.callTool("list_directory", ["path": .string(root)])
+    #expect(afterPreemptive.ok && afterPreemptive.text.contains("한글 메모.txt"))
     await mcp.close()
 }
