@@ -332,7 +332,8 @@ let serverInstalled = FileManager.default.fileExists(atPath: serverEntrypoint.pa
     }
     let reconnected = try await mcp.ensureConnected()
     #expect(reconnected)
-    #expect(try await !mcp.ensureConnected())  // already healthy: no-op
+    let again = try await mcp.ensureConnected()
+    #expect(!again)  // already healthy: no-op
     let listing = try await mcp.callTool("list_directory", ["path": .string(root)])
     #expect(listing.ok && listing.text.contains("한글 메모.txt"))
     await mcp.close()

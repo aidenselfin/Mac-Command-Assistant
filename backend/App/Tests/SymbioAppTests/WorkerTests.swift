@@ -139,18 +139,24 @@ private func until(_ condition: () -> Bool) async {
 }
 
 @Test func workerCallsEnsureConnectedBeforeCommands() async throws {
-    let manager = FakeManager()
+    let manager = FakeManager(reconnectResults: [false, true])
     let model = ScriptedModel([ModelTurn("첫 번째 완료", []), ModelTurn("두 번째 완료", [])])
     let (worker, messages) = worker(try makeConfig(), manager, model)
     worker.start()
     _ = await waitFor(messages, isState)
 
+    var allSeen: [UIMessage] = []
     for text in ["첫 명령", "둘째 명령"] {
         #expect(worker.submit(text))
-        _ = await waitFor(messages, isOutcome)
+        let (_, seen) = await waitFor(messages, isOutcome)
+        allSeen.append(contentsOf: seen)
     }
     await worker.shutdown()
     #expect(manager.ensureCount >= 2)
+    #expect(allSeen.contains {
+        if case .notice("파일 도구 연결을 다시 열었어요.") = $0 { return true }
+        return false
+    })
 }
 
 @Test func workerAttachHandlesSpecialCharsAndRejectsPackageAndMissing() async throws {
