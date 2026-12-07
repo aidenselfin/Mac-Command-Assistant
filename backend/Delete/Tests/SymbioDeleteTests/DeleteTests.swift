@@ -256,3 +256,30 @@ func invalidSelectorsRejected(arguments: String) throws {
     #expect(prepared.snapshots.count == previewFiles + 3)
     #expect(prepared.previews == (0..<previewFiles).map { "줄 \($0)" })
 }
+
+@Test func wildcardDeleteMatchesHangulNFDFilenamesAndRejectsDotDot() throws {
+    let s = try setup()
+    let decomposed = "보고서_1월.txt".decomposedStringWithCanonicalMapping
+    try write("내용", s.root.appendingPathComponent(decomposed))
+    let prepared = try s.deletions.prepare(["directory": .string(s.root.path), "pattern": "보고서*.txt"])
+    #expect(prepared.snapshots.count == 1)
+    expectRejected { _ = try s.deletions.path(s.root.path + "/sub/../../etc/hosts", missing: true) }
+}
+
+@Test func failedDeleteBeforeTouchingAnyFileDoesNotHijackUndo() throws {
+    let s = try setup()
+    let kept = s.root.appendingPathComponent("kept.txt")
+    let target = s.root.appendingPathComponent("target.txt")
+    try write("v1", kept)
+    try write("v2", target)
+    let entry = try s.journal.prepareWrite(kept.path, operation: "overwrite", content: "v1-new")
+    try write("v1-new", kept)
+    _ = entry
+    let prepared = try s.deletions.prepare(paths(target))
+    // Mutate target before execute so delete fails on the first file before any deletion starts.
+    try write("changed", target)
+    expectRejected { _ = try s.deletions.execute(prepared.snapshots) }
+    #expect(try s.deletions.latest() == nil)
+    #expect(try s.journal.undoLastWrite().kind == .overwriteUndone)
+    #expect(try read(kept) == "v1")
+}

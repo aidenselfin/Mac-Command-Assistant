@@ -1075,7 +1075,8 @@ public func buildFeedback(
     let start: @Sendable (String, Int) -> Void = { kind, ref in
         launchAutonomy(kind, ref, dbPath: dbPath, executable: executable)
     }
-    let secrets = [config.apiKey, config.feedbackApiKey ?? ""].filter { !$0.isEmpty }
+    let secrets = [config.apiKey, config.feedbackApiKey ?? "", config.voiceApiKey ?? "", config.fallbackApiKey ?? ""]
+        .filter { !$0.isEmpty }
     let loop: FeedbackLoop
     do {
         loop = try FeedbackLoop(

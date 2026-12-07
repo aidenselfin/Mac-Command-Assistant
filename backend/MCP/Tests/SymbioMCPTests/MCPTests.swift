@@ -221,6 +221,26 @@ func invalidDiscoveryFailsClosed(failure: String) async throws {
     #expect(await session.calls.count == 1)
 }
 
+@Test func cleanProtocolRPCErrorDoesNotPoisonSession() async throws {
+    let root = makeRoot()
+    final class Counter: @unchecked Sendable {
+        let lock = NSLock()
+        var n = 0
+        func next() -> Int { lock.withLock { n += 1; return n } }
+    }
+    let counter = Counter()
+    let session = FakeSession {
+        if counter.next() == 1 { throw RPCError(code: -32602, message: "invalid params") }
+        return ["content": [["type": "text", "text": "ok"]]]
+    }
+    let mcp = try await client(root, session: session)
+    await #expect { try await mcp.callTool("list_directory", ["path": .string(root)]) } throws: {
+        if case .connection = $0 as? ToolError { true } else { false }
+    }
+    let second = try await mcp.callTool("list_directory", ["path": .string(root)])
+    #expect(second.ok && second.text == "ok")
+}
+
 @Test func toolCallsAreSerialized() async throws {
     let root = makeRoot()
     let session = FakeSession { try await Task.sleep(for: .milliseconds(10)); return ["content": []] }

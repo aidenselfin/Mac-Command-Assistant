@@ -20,16 +20,18 @@ struct Pattern: @unchecked Sendable {  // NSRegularExpression is immutable and t
     }
 
     /// `re.search(...) is not None`
-    func search(_ text: String) -> Bool { first(text) != nil }
+    func search(_ text: String) -> Bool {
+        regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
 
     /// `re.search`
     func first(_ text: String) -> Match? {
-        regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)).map { Match(text, $0) }
+        regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)).flatMap { Match(text, $0) }
     }
 
     /// `re.finditer`
     func all(_ text: String) -> [Match] {
-        regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { Match(text, $0) }
+        regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Match(text, $0) }
     }
 
     /// `re.match`: anchored at the start.
@@ -56,10 +58,11 @@ struct Pattern: @unchecked Sendable {  // NSRegularExpression is immutable and t
         private let source: String
         private let result: NSTextCheckingResult
 
-        init(_ source: String, _ result: NSTextCheckingResult) {
+        init?(_ source: String, _ result: NSTextCheckingResult) {
+            guard let range = Range(result.range, in: source) else { return nil }
             self.source = source
             self.result = result
-            range = Range(result.range, in: source)!
+            self.range = range
             value = String(source[range])
         }
 

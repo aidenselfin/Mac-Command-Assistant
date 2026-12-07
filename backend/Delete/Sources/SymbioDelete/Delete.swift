@@ -163,7 +163,8 @@ public final class DeletionJournal: SubJournal, @unchecked Sendable {  // immuta
         }
         let boundary = ToolError.rejected("삭제 대상의 허용 경로/링크/Undo 경계를 위반했습니다.")
         let path = normalized(raw)
-        guard raw.hasPrefix("/"), journal.roots.contains(where: { isRelative(path, to: $0.path) }) else {
+        guard raw.hasPrefix("/"), !path.split(separator: "/").contains(".."),
+              journal.roots.contains(where: { isRelative(path, to: $0.path) }) else {
             throw boundary
         }
         guard !raw.contains("\0"), let resolved = missing ? resolveMissing(path) : realPath(path) else {
@@ -235,8 +236,9 @@ public final class DeletionJournal: SubJournal, @unchecked Sendable {  // immuta
                   !pattern.contains("/"), !pattern.contains("\\"), !pattern.contains("**") else {
                 throw ToolError.rejected("삭제 패턴은 폴더 바로 아래 파일만 선택할 수 있습니다.")
             }
+            let normalizedPattern = pattern.precomposedStringWithCanonicalMapping
             for name in try FileManager.default.contentsOfDirectory(atPath: directory)
-            where fnmatch(pattern, name, 0) == 0 {
+            where fnmatch(normalizedPattern, name.precomposedStringWithCanonicalMapping, 0) == 0 {
                 let child = (directory as NSString).appendingPathComponent(name)
                 var link = stat(), target = stat()
                 let isLink = lstat(child, &link) == 0 && (link.st_mode & S_IFMT) == S_IFLNK
@@ -280,6 +282,7 @@ public final class DeletionJournal: SubJournal, @unchecked Sendable {  // immuta
             }
         }
         var deleted = 0
+        var started = false
         do {
             for (_, expected) in backups {
                 let (_, current) = try read(expected.path)
@@ -294,6 +297,7 @@ public final class DeletionJournal: SubJournal, @unchecked Sendable {  // immuta
                 if Int(metadata.st_dev) != expected.device || Int(metadata.st_ino) != expected.inode {
                     throw ToolError.rejected("삭제 실행 중 대상 파일이 교체되었습니다.")
                 }
+                started = true
                 try setStatus(batch, path, "deleting")
                 // ponytail: stat/unlink 사이 외부 변경은 OS 조건부 unlink가 필요하다.
                 guard unlinkat(parent, name, 0) == 0 else { throw lastPOSIXError() }
@@ -302,6 +306,12 @@ public final class DeletionJournal: SubJournal, @unchecked Sendable {  // immuta
                 try setStatus(batch, path, "deleted")
             }
         } catch let error where error is ToolError || error is POSIXError || error is UndoJournalError {
+            if !started {
+                // No file was touched: mark the batch inactive so it does not hijack the next Undo.
+                try? journal.connect {
+                    try $0.execute("UPDATE delete_batches SET status='undone' WHERE batch_id=?", [.text(batch)])
+                }
+            }
             return ToolResult(
                 ok: false, text: "",
                 error: "일괄 삭제 중단: \(deleted)/\(backups.count)개 삭제됨. "

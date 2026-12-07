@@ -101,6 +101,10 @@ public func checkDiff(_ numstat: [String], _ added: Set<String>) -> [String] {
         let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 3 else { continue }
         let deleted = parts[1], path = parts[2]
+        if path.contains(" => ") || path.contains("\"") {
+            problems.append("이름 변경·인용 경로 거부: \(path)")
+            continue
+        }
         let name = (path as NSString).lastPathComponent
         let isTest = path.hasPrefix("backend/") && path.contains("/Tests/")
         if protectedPaths.contains(where: path.hasPrefix) || name == "Package.swift" || name == "Package.resolved" {
@@ -147,6 +151,10 @@ func runCommand(_ command: [String], _ cwd: URL, _ timeout: Double) throws -> Co
     defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
     for file in files { FileManager.default.createFile(atPath: file.path, contents: nil) }
     let out = try FileHandle(forWritingTo: files[0]), err = try FileHandle(forWritingTo: files[1])
+    defer {
+        try? out.close()
+        try? err.close()
+    }
     process.standardOutput = out
     process.standardError = err
     let done = DispatchSemaphore(value: 0)
@@ -154,11 +162,12 @@ func runCommand(_ command: [String], _ cwd: URL, _ timeout: Double) throws -> Co
     try process.run()
     if done.wait(timeout: .now() + timeout) == .timedOut {
         process.terminate()
-        done.wait()
+        if done.wait(timeout: .now() + 5) == .timedOut {
+            kill(process.processIdentifier, SIGKILL)
+            _ = done.wait(timeout: .now() + 5)
+        }
         throw CommandTimeout()
     }
-    try? out.close()
-    try? err.close()
     let read = { (url: URL) in (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
     let status = process.terminationReason == .uncaughtSignal ? -process.terminationStatus : process.terminationStatus
     return CommandResult(status: status, output: read(files[0]), error: read(files[1]))
@@ -369,10 +378,10 @@ public final class AutonomyWorker: @unchecked Sendable {  // configured once, th
                 return finish("failed", ["why": "에이전트 시간 초과"])
             }
             _ = try git(worktree, "add", "-A")
-            let numstat = try git(worktree, "diff", "--cached", "--numstat", base)
+            let numstat = try git(worktree, "-c", "core.quotepath=false", "diff", "--cached", "--numstat", "--no-renames", base)
                 .components(separatedBy: "\n").filter { !$0.isEmpty }
             if numstat.isEmpty { return finish("no_change") }
-            let added = Set(try git(worktree, "diff", "--cached", "--diff-filter=A", "--name-only", base)
+            let added = Set(try git(worktree, "-c", "core.quotepath=false", "diff", "--cached", "--diff-filter=A", "--name-only", "--no-renames", base)
                 .components(separatedBy: "\n").filter { !$0.isEmpty })
             let problems = checkDiff(numstat, added)
             if !problems.isEmpty { return finish("rejected", ["why": .string(problems.prefix(5).joined(separator: "; "))]) }

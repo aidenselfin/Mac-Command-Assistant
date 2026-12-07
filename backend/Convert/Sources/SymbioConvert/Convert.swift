@@ -90,7 +90,10 @@ public struct PreparedConversion: Equatable, Sendable {
         return String(String(decoding: data, as: UTF8.self).unicodeScalars.prefix(previewChars))
     }
 
-    public var previewTruncated: Bool { textOutputs.contains(targetFormat) && data.count > previewChars }
+    public var previewTruncated: Bool {
+        textOutputs.contains(targetFormat)
+            && String(decoding: data, as: UTF8.self).unicodeScalars.count > previewChars
+    }
 }
 
 /// Python `PurePath.suffix` / `stem`: "" suffix for ".bashrc" and "a.".
@@ -159,14 +162,33 @@ public func runConverter(_ command: [String]) throws(ToolError) -> Data {
     process.standardError = FileHandle.nullDevice
     process.standardInput = FileHandle.nullDevice
     do { try process.run() } catch { throw .rejected("이 컴퓨터에서 변환 도구를 실행할 수 없습니다.") }
-    let started = Date()
-    let pid = process.processIdentifier
-    let killer = DispatchWorkItem { kill(pid, SIGKILL) }
+    final class TimeoutGuard: @unchecked Sendable {
+        let lock = NSLock()
+        var finished = false
+        var timedOut = false
+    }
+    let state = TimeoutGuard()
+    let killer = DispatchWorkItem {
+        state.lock.withLock {
+            guard !state.finished, process.isRunning else { return }
+            state.timedOut = true
+            kill(process.processIdentifier, SIGKILL)
+        }
+    }
     DispatchQueue.global().asyncAfter(deadline: .now() + timeoutSeconds, execute: killer)
-    let output = stdout.fileHandleForReading.readDataToEndOfFile()
+    let output: Data
+    do {
+        output = try stdout.fileHandleForReading.readToEnd() ?? Data()
+    } catch {
+        output = Data()
+    }
     process.waitUntilExit()
+    let didTimeout = state.lock.withLock {
+        state.finished = true
+        return state.timedOut
+    }
     killer.cancel()
-    if Date().timeIntervalSince(started) >= timeoutSeconds {
+    if didTimeout {
         throw .rejected("변환 시간이 60초를 넘어 중단했습니다.")
     }
     if process.terminationReason != .exit || process.terminationStatus != 0 {
@@ -176,7 +198,7 @@ public func runConverter(_ command: [String]) throws(ToolError) -> Data {
 }
 
 func pdfText(_ path: URL) throws(ToolError) -> String {
-    guard let document = PDFDocument(url: path) else {
+    guard let document = PDFDocument(url: path), !document.isLocked else {
         throw .rejected("PDF를 열 수 없습니다. 손상되었거나 암호가 걸려 있습니다.")
     }
     return document.string ?? ""
@@ -294,6 +316,7 @@ func jsonToCSV(_ data: Data) throws(ToolError) -> Data {
     }
     var header: [String] = []
     for row in rows { for (key, _) in row where !header.contains(key) { header.append(key) } }
+    if header.isEmpty { throw .rejected("CSV로 바꿀 JSON이 비어 있습니다.") }
     var out = csvLine(header)
     for row in rows {
         out += csvLine(header.map { key in row.last { $0.0 == key }.map { csvCell($0.1) } ?? "" })

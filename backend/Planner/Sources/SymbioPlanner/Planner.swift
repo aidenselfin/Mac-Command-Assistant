@@ -112,7 +112,7 @@ public final class Planner: @unchecked Sendable {
         }
         if let attachment {
             return try await runLoop(
-                userText, resolution: "사용자가 첨부한 파일: \(attachment). 이 파일이 요청의 대상입니다.",
+                userText, resolution: "사용자가 첨부한 파일: \(nfc(attachment)). 이 파일이 요청의 대상입니다.",
                 selectedFile: attachment, attachment: attachment, previous: previous)
         }
         return try await runLoop(userText, previous: previous)
@@ -133,8 +133,8 @@ public final class Planner: @unchecked Sendable {
         var request = context.originalRequest
         var resolution: String
         if isFile {
-            resolution = "사용자가 선택한 파일: \(selection)"
-            if destructiveRequest(request) { request += "\n사용자가 선택한 삭제 파일: \(selection)" }
+            resolution = "사용자가 선택한 파일: \(nfc(selection))"
+            if destructiveRequest(request) { request += "\n사용자가 선택한 삭제 파일: \(nfc(selection))" }
         } else if typed {
             conditions = context.conditions + [scalarPrefix(selection, 300)]
             // A bare retry contains no task; the user's own answer supplies it.
@@ -165,7 +165,7 @@ public final class Planner: @unchecked Sendable {
         }
         let attachment: String? = context.attachment.isEmpty ? nil : context.attachment
         if let attachment, !isFile {
-            resolution += " 사용자가 첨부한 파일: \(attachment). 이 파일이 요청의 대상입니다."
+            resolution += " 사용자가 첨부한 파일: \(nfc(attachment)). 이 파일이 요청의 대상입니다."
         }
         return try await runLoop(
             request, resolution: resolution, priorClarifications: context.clarificationCount,
@@ -234,14 +234,15 @@ public final class Planner: @unchecked Sendable {
             readOnlyCandidateRequest: readOnlyCandidateRequest,
             searchRequired: (readOnlyCandidateRequest || deleteSearchRequired) && selectedFile == nil,
             searchCompleted: selectedFile != nil,
-            // A selected file is read first only when the task is to read it.
-            candidateRead: selectedFile != nil && actsWithoutReading(userText),
+            // A selected file is read first only when the task is to read its content.
+            candidateRead: selectedFile != nil && (actsWithoutReading(userText) || !wantsContent(userText)),
             userURLs: userURLs,
             webSaveRequired: requiresWebSaveFlow(userText, userURLs),
             priorClarifications: priorClarifications,
             activeAppOnly: userText.contains("앱") && !otherTaskPattern.search(userText),
             conditions: conditions, lastSearch: lastSearch, attachment: attachment,
             foundPaths: selectedFile.map { [$0] } ?? [],
+            seenPaths: selectedFile.map { [$0] } ?? [],
             knownTarget: attachment != nil || !(previous?.files.isEmpty ?? true),
             started: clock())
         return try await continueLoop(state)
@@ -267,7 +268,8 @@ public final class Planner: @unchecked Sendable {
             state.nextCallIndex += 1
             return try await continueLoop(state)
         }
-        let outcome = try await acceptToolResult(state, context.pendingCall, result)
+        let approvedArgs = (try? JSON.parse(context.preparedWrite.canonicalArguments)) ?? .null
+        let outcome = try await acceptToolResult(state, context.pendingCall, arguments: approvedArgs, result)
         let name = context.pendingCall.name
         if result.ok, [filesystemWriteTool, convertTool].contains(name) || fileOperations[name] != nil {
             let written = context.preparedWrite.targetPath

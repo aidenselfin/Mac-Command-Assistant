@@ -341,15 +341,22 @@ func walk(_ roots: [String], _ limits: SearchLimits) -> ([Entry], Bool) {
 }
 
 func readHead(_ entry: Entry, _ limits: SearchLimits) throws(OSFailure) -> String {
-    let descriptor = try openBelow(entry.root, entry.folder + [entry.name], O_RDONLY)
+    let descriptor = try openBelow(entry.root, entry.folder + [entry.name], O_RDONLY | O_NONBLOCK)
     defer { close(descriptor) }
     var info = stat()
     guard fstat(descriptor, &info) == 0 else { throw OSFailure(code: errno) }
     if info.st_mode & S_IFMT != S_IFREG { return "" }
-    var buffer = [UInt8](repeating: 0, count: max(limits.contentBytes, 0))
-    let count = read(descriptor, &buffer, buffer.count)
-    guard count >= 0 else { throw OSFailure(code: errno) }
-    return String(decoding: buffer.prefix(count), as: UTF8.self)
+    let bound = max(limits.contentBytes, 0)
+    var buffer = [UInt8](repeating: 0, count: bound)
+    var total = 0
+    while total < bound {
+        let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress! + total, bound - total) }
+        if count < 0, errno == EINTR { continue }
+        guard count >= 0 else { throw OSFailure(code: errno) }
+        if count == 0 { break }
+        total += count
+    }
+    return String(decoding: buffer.prefix(total), as: UTF8.self)
 }
 
 // MARK: - Filtering and dates
@@ -403,7 +410,9 @@ func folderHint(_ arguments: JSON, _ roots: [String]) -> String? {
     if raw.hasPrefix("/") {
         let path = pyPath(raw)
         if let root = roots.first(where: { isRelative(path, to: $0) }) {
-            raw = path.split(separator: "/").dropFirst(root.split(separator: "/").count).joined(separator: "/")
+            let rootName = root == "/" ? "" : String(root.split(separator: "/").last ?? "")
+            let relative = path.split(separator: "/").dropFirst(root.split(separator: "/").count).map(String.init)
+            raw = ([rootName] + relative).filter { !$0.isEmpty }.joined(separator: "/")
         }
     }
     let folded = fold(raw)
@@ -698,11 +707,11 @@ public func listFiles(_ arguments: JSON, roots: [URL], limits: SearchLimits = Se
         .filter { !$0.isEmpty }
     let rawPaths = strings(arg(arguments, "paths"))
     if rawPaths.count > listMax { throw .rejected("paths는 \(listMax)개까지입니다.") }
-    // Byte keys: Python compares paths by code point, Swift Strings by canonical equivalence.
-    let paths = Set(rawPaths.map { Array(pyPath($0).utf8) })
+    // Canonical NFC comparison: macOS disk names are often NFD while models send NFC paths.
+    let paths = Set(rawPaths.map { pyPath($0).precomposedStringWithCanonicalMapping })
     let now = Date().timeIntervalSince1970
     entries = entries.filter { entry in
-        (paths.isEmpty || paths.contains(Array(entry.path.utf8)))
+        (paths.isEmpty || paths.contains(entry.path.precomposedStringWithCanonicalMapping))
             && (words.isEmpty || words.contains { has(fold(entry.name), $0) })
             && (within.map { entry.mtime >= now - $0 * 86400 } ?? true)
             && (idle.map { entry.mtime < now - $0 * 86400 } ?? true)
@@ -733,9 +742,10 @@ public func listFiles(_ arguments: JSON, roots: [URL], limits: SearchLimits = Se
         }))
     } else {
         let key = arg(arguments, "sort_by")?.stringValue ?? "modified"
+        let nameAscending = arg(arguments, "ascending").map { truthy($0) } ?? true
         let ordered: [Entry]
         switch key {
-        case "name": ordered = entries.sorted { descending ? pyLess($0.name, $1.name) : pyLess($1.name, $0.name) }
+        case "name": ordered = entries.sorted { nameAscending ? pyLess($0.name, $1.name) : pyLess($1.name, $0.name) }
         case "size": ordered = entries.sorted { descending ? $0.size > $1.size : $0.size < $1.size }
         default: ordered = entries.sorted { descending ? $0.mtime > $1.mtime : $0.mtime < $1.mtime }
         }

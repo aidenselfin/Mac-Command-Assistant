@@ -296,7 +296,9 @@ public final class RuntimeController: @unchecked Sendable {
         guard let pending else { throw RuntimeTransitionError("pending clarification이 없습니다.") }
 
         let normalized = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        if ["취소", "cancel", "c"].contains(normalized.lowercased()) {
+        // Voice transcription (Whisper) often appends trailing punctuation like "1번." or "취소.".
+        let cleaned = normalized.trimmingCharacters(in: CharacterSet(charactersIn: ".!?~, "))
+        if ["취소", "cancel", "c"].contains(cleaned.lowercased()) {
             feedback?.cancelled(reason: "clarification")  // the user gave up: feedback rule R10 counts it
             return try finish(.completed(Completed("요청을 취소했습니다. 파일은 변경하지 않았습니다.")), remember: false)
         }
@@ -306,8 +308,8 @@ public final class RuntimeController: @unchecked Sendable {
         // Narrowing takes free text, so there an option is picked only as "N번"; a typed
         // question has no options at all and every non-empty answer is the answer.
         let number = narrowing
-            ? (try? /(\d+)\s*번/.wholeMatch(in: normalized))?.output.1
-            : (try? /(\d+)\s*번?/.wholeMatch(in: normalized))?.output.1
+            ? (try? /(\d+)\s*번/.wholeMatch(in: cleaned))?.output.1
+            : (try? /(\d+)\s*번?/.wholeMatch(in: cleaned))?.output.1
         let index = !typed ? (number.flatMap { Int($0) }).map { $0 - 1 } ?? -1 : -1
         let valid = pending.options.indices.contains(index)
         if (narrowing || typed) && !valid && !normalized.isEmpty {

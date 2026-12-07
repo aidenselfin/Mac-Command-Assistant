@@ -263,7 +263,7 @@ public func runTranscript(
 }
 
 let transcriptUsage = """
-    usage: symbio transcript TEXT [--provider {openai,groq}] [--model M] [--base-url URL]
+    usage: symbio transcript TEXT [--provider {openai,groq,openrouter}] [--model M] [--base-url URL]
                              [--allowed-directory DIR]... [--log-file PATH] [\(rawPayloadFlag)]
     """
 
@@ -276,7 +276,7 @@ func parseTranscriptArguments(_ argv: [String]) -> (text: String, overrides: JSO
         let options = ["--provider": "provider", "--model": "model", "--base-url": "base_url"]
         if let key = options[arg] {
             guard let value = rest.popFirst() else { return nil }
-            if key == "provider" && !["openai", "groq"].contains(value) { return nil }
+            if key == "provider" && !providers.map(\.name).contains(value) { return nil }
             overrides.set(key, .string(value))
         } else if arg == "--allowed-directory" {
             guard let value = rest.popFirst() else { return nil }

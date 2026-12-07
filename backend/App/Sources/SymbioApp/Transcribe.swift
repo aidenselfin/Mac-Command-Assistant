@@ -55,7 +55,8 @@ public func transcribe(
     // O_NOFOLLOW: a symlink swapped in after clipPath() must not leak other files.
     let fd = open(path.path, O_RDONLY | O_NOFOLLOW)
     guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-    let audio = FileHandle(fileDescriptor: fd, closeOnDealloc: true).readDataToEndOfFile()
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    let audio = try handle.readToEnd() ?? Data()
 
     let boundary = "symbio-\(UUID().uuidString)"
     var body = Data()

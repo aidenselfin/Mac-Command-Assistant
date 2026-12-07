@@ -92,11 +92,11 @@ func webURLError(_ rawURL: JSON?, allowLocal: Bool) -> String? {
     if parsed.username != nil || parsed.password != nil { return "인증정보가 포함된 web URL은 허용하지 않습니다." }
     guard let hostname = parsed.hostname else { return "web URL에 hostname이 필요합니다." }
     if allowLocal { return nil }
-    let host = hostname.lowercased()
-    if host == "localhost" || host.hasSuffix(".localhost") { return "localhost 탐색은 허용하지 않습니다." }
+    let host = hostname.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    if host.isEmpty || host == "localhost" || host.hasSuffix(".localhost") { return "localhost 탐색은 허용하지 않습니다." }
     guard let address = IPAddress(String(host.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false)[0]))
     else { return nil }
-    if address.isLoopback { return "loopback IP 탐색은 허용하지 않습니다." }
+    if address.isLoopback || address.isUnspecified { return "loopback IP 탐색은 허용하지 않습니다." }
     if address.isLinkLocal { return "link-local IP 탐색은 허용하지 않습니다." }
     return nil
 }
@@ -228,6 +228,11 @@ struct IPAddress {
     var isLoopback: Bool {
         if let v4 { return v4[0] == 127 }
         return bytes == [UInt8](repeating: 0, count: 15) + [1]
+    }
+
+    var isUnspecified: Bool {
+        if let v4 { return v4 == [0, 0, 0, 0] }
+        return bytes.allSatisfy { $0 == 0 }
     }
 
     var isLinkLocal: Bool {

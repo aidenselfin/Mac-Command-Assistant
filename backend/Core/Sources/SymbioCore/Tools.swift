@@ -73,11 +73,13 @@ public func validateArguments(_ definition: ToolDefinition, _ arguments: JSON) t
 
 /// Python `conversion._inside`: absolute, canonical path under an allowed root, never via a symlink.
 public func inside(_ raw: JSON?, roots: [URL], exists: Bool) throws(ToolError) -> URL {
-    guard let raw = raw?.stringValue, !raw.isEmpty, raw == raw.trimmingCharacters(in: .whitespacesAndNewlines) else {
+    guard let raw = raw?.stringValue, !raw.isEmpty, !raw.contains("\0"),
+          raw == raw.trimmingCharacters(in: .whitespacesAndNewlines) else {
         throw .rejected("파일 경로가 올바르지 않습니다.")
     }
     let escapesMessage = "허용 폴더 밖이거나 링크를 거치는 경로입니다."
-    guard raw.hasPrefix("/"), roots.contains(where: { isRelative(raw, to: $0.path) }) else {
+    let parts = normalized(raw).split(separator: "/")
+    guard raw.hasPrefix("/"), !parts.contains(".."), roots.contains(where: { isRelative(raw, to: $0.path) }) else {
         throw .rejected(escapesMessage)
     }
     let path = URL(fileURLWithPath: raw)

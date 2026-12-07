@@ -560,6 +560,20 @@ func fileNames(_ response: JSON) -> [String] { response["files"]!.arrayValue!.ma
         let paths = strings((0..<51).map { t.at("\($0).txt").path })
         #expect(throws: ToolError.self) { try listFiles(["paths": paths], roots: [t.url]) }
     }
+
+    @Test func pathsFilterMatchesHangulNFDAndNameSortRespectsAscending() throws {
+        let t = Tmp()
+        let decomposed = "계약서_최종.txt".decomposedStringWithCanonicalMapping
+        make(t.url, decomposed, 10)
+        make(t.url, "a.txt", 10)
+        make(t.url, "z.txt", 10)
+        let nfcPath = t.url.appendingPathComponent("계약서_최종.txt".precomposedStringWithCanonicalMapping).path
+        let filtered = try listFiles(["paths": [.string(nfcPath)]], roots: [t.url]).structured!
+        #expect(filtered["total"] == 1)
+        let asc = listed(t.url, ["sort_by": "name", "ascending": true])
+        let desc = listed(t.url, ["sort_by": "name", "ascending": false])
+        #expect(fileNames(asc).first == "a.txt" && fileNames(desc).last == "a.txt")
+    }
 }
 
 // MARK: - group_files

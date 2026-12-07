@@ -50,4 +50,7 @@ import Testing
     #expect(throws: ToolError.self) { try inside(.string("/etc/hosts"), roots: [root], exists: true) }
     #expect(throws: ToolError.self) { try inside(.string(" " + file.path), roots: [root], exists: true) }
     #expect(throws: ToolError.self) { try inside(.int(1), roots: [root], exists: true) }
+    #expect(throws: ToolError.self) { try inside(.string(root.path + "/evil.command\0.pdf"), roots: [root], exists: false) }
+    #expect(throws: ToolError.self) { try inside(.string(root.path + "/.."), roots: [root], exists: false) }
+    #expect(throws: ToolError.self) { try inside(.string(root.path + "/sub/../../escape.txt"), roots: [root], exists: false) }
 }

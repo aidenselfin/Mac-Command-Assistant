@@ -357,3 +357,18 @@ func everyConverterRespectsTheOutputLimit(source: String, target: String, conten
     let broken = try ZipArchive(bytes)
     #expect(throws: ToolError.self) { try broken.read(broken.entries[0]) }
 }
+
+@Test func koreanPreviewTruncatedCountsCharactersAndEmptyJsonIsRefused() throws {
+    let (root, _) = try reviewSetup()
+    let shortKorean = String(repeating: "가", count: 80)  // 240 UTF-8 bytes, 80 chars <= previewChars
+    let shortConv = PreparedConversion(
+        source: "/a/x.txt", output: "/a/x.txt", targetFormat: "txt", sourceState: "s", data: Data(shortKorean.utf8))
+    #expect(!shortConv.previewTruncated)
+    let longConv = PreparedConversion(
+        source: "/a/x.txt", output: "/a/x.txt", targetFormat: "txt", sourceState: "s",
+        data: Data(String(repeating: "가", count: previewChars + 1).utf8))
+    #expect(longConv.previewTruncated)
+    let empty = root.appendingPathComponent("empty.json")
+    try write(empty, "[]")
+    rejected("비어") { _ = try prepareConversion(["source": .string(empty.path), "target_format": "csv"], roots: [root]) }
+}

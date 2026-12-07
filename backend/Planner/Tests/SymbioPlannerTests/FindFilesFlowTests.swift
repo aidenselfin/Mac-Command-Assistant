@@ -242,3 +242,14 @@ func headAndTailReadsSayWhichPartWasRead(key: String, text: String, expected: St
     let (planner, _, _) = try make(config, [pick, turn("최근 파일입니다")])
     #expect(try await planner.run("가장 최근 파일 줘").completed?.foundPaths == [config.path("최근.txt")])
 }
+
+@Test func multiListFilesPicksUpToFiveBecomeDraggableFoundPaths() async throws {
+    let config = try makeConfig()
+    try FileManager.default.removeItem(atPath: config.path("한글 메모.txt"))
+    try writeText("1", config.path("a.txt"))
+    try writeText("2", config.path("b.txt"))
+    let pick = turn(nil, callJSON("list", "local__list_files", ["limit": 2, "sort_by": "modified"]))
+    let (planner, _, _) = try make(config, [pick, turn("최근 파일 2개입니다")])
+    let found = try #require(try await planner.run("최근 파일 두 개만 줘").completed?.foundPaths)
+    #expect(Set(found) == Set([config.path("a.txt"), config.path("b.txt")]))
+}

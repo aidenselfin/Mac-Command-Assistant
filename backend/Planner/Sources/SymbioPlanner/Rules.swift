@@ -165,7 +165,8 @@ func onlyListedPath(_ raw: JSON, _ seen: [String]) -> JSON? {
 /// broken part becomes the one close name on disk there, in the request, or (last part) the source's.
 func repairedDestination(_ raw: JSON, source: JSON?, userText: String, _ roots: [URL]) -> JSON {
     guard let text = raw.stringValue, let root = roots.first(where: { isRelative(text, to: $0.path) }) else { return raw }
-    let parts = text.dropFirst(root.path.count).split(separator: "/").map(String.init)
+    let rootParts = normalized(root.path).split(separator: "/")
+    let parts = normalized(text).split(separator: "/").dropFirst(rootParts.count).map(String.init)
     let words = userText.split(whereSeparator: { $0.isWhitespace || $0 == "/" }).map(String.init)
     var path = root.path
     for (index, part) in parts.enumerated() {
@@ -261,7 +262,7 @@ func freeTextRefusal(_ state: LoopState, _ question: String, roots: [URL] = []) 
 }
 
 /// "보관 폴더로 옮겨줘", "새 보관 폴더를 만들어줘": the folder is named, so its path is not a question.
-private let namedFolder = Pattern(#"(?<name>[^\s/,]+)\s*폴더(?:로|에|를|안)"#)
+private let namedFolder = Pattern(#"(?<name>[^\s/,]+)\s*폴더(?:로|를|안|에(?!\s*(?:있는|들어|저장된|담긴)))"#)
 private let destinationQuestion = Pattern(#"어디|경로|위치|어느 폴더|절대"#)
 
 /// The absolute path of the folder a move, copy or mkdir request names, under the first root
@@ -366,7 +367,11 @@ func mentionedDirectory(_ directory: String, _ text: String, _ roots: [URL]) -> 
         names.insert(pyPath(rootName.isEmpty ? relative : rootName + "/" + relative))
         if !relative.isEmpty { names.insert(relative) }
     }
-    return names.contains { Pattern(#"(?<![\w./\-])"# + escape($0) + #"(?![\w.\-])"#).search(text) }
+    let normalizedText = nfc(text)
+    return names.contains {
+        Pattern(#"(?<![\w./\-])"# + escape(nfc($0)) + #"(?=(?:폴더)?(?:으로|로|에|에서|의|을|를|안)?(?![\w.\-]))"#)
+            .search(normalizedText)
+    }
 }
 
 private let deleteExclusion = Pattern(#"제외|빼고|남기|\b(?:except|excluding|keep)\b"#, ignoreCase: true)
@@ -405,8 +410,8 @@ func deleteScopeError(
             return "삭제 대상은 사용자가 말한 파일이거나 local__find_files 결과여야 합니다."
         }
         // 파일 경로를 명시했다면 같은 이름의 다른 폴더 파일을 선택하지 않는다.
-        let qualified = Pattern(#"(?:/|[\w.\-]+/)[^\s"'<>]*"# + escape(pathName(raw))).all(text).map(\.value)
-        if !qualified.isEmpty && !qualified.contains(where: { raw == $0 || raw.hasSuffix("/" + $0) }) {
+        let qualified = Pattern(#"(?:/|[\w.\-]+/)[^\s"'<>]*"# + escape(nfc(pathName(raw)))).all(nfc(text)).map(\.value)
+        if !qualified.isEmpty && !qualified.contains(where: { nfc(raw) == $0 || nfc(raw).hasSuffix("/" + $0) }) {
             return "삭제 파일 경로가 사용자 명령의 경로와 일치하지 않습니다."
         }
     }

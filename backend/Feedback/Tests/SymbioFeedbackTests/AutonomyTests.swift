@@ -40,6 +40,8 @@ func summary(_ tasks: [String: (Int, Int)]) -> EvalSummary {
     ]
     #expect(checkDiff(bad, []).count == 6)
     #expect(checkDiff(["2\t0\tevals/tasks/new.json"], ["evals/tasks/new.json"]).isEmpty)
+    #expect(!checkDiff(["1\t1\tbackend/{Core => Guard}/Sources/x.swift"], []).isEmpty)
+    #expect(!checkDiff(["1\t1\t\"docs/\\353\\202\\264.md\""], []).isEmpty)
 }
 
 final class Started: @unchecked Sendable {  // `items` is behind `lock`

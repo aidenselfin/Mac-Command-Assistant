@@ -211,3 +211,22 @@ func whichTypedQuestionsAreReallyConfirmations(question: String, refused: Bool) 
     #expect(writeTargetIsExplicit("/r/summary.md", "summary.md에 저장", []))
     #expect(!writeTargetIsExplicit("/r/summary.md", "old-summary.md에 저장", []))
 }
+
+@Test func rulesHandleEmojiParticlesNFDAndLocalhostBypass() {
+    // Keycap emoji must not crash Pattern.Match.init with a grapheme-splitting NSRange.
+    _ = outputFilenamePattern.all("보고서.1️⃣번 삭제해줘")
+    _ = outputFilenamePattern.first("보고서.1️⃣번 삭제해줘")
+    let root = URL(fileURLWithPath: "/r")
+    let nfdFolder = "/r/" + "보관".decomposedStringWithCanonicalMapping
+    #expect(mentionedDirectory(nfdFolder, "a.txt를 보관 폴더로 옮겨줘", [root]))
+    #expect(mentionedDirectory(nfdFolder, "a.txt를 보관으로 옮겨줘", [root]))
+    #expect(mentionedDirectory("/r/logs", "a.txt를 logs에 복사해줘", [root]))
+    #expect(!mentionedDirectory("/r/보관", "a.txt를 보관함으로 옮겨줘", [root]))
+    let nfdWrong = "/r/폴더B/" + "보고서.txt".decomposedStringWithCanonicalMapping
+    #expect(deleteScopeError(["paths": [.string(nfdWrong)]], "폴더A/보고서.txt 삭제해줘", [root]) != nil)
+    #expect(namedDestination("자료 폴더에 있는 보고서.txt를 보관 폴더로 옮겨줘", [root]) == "/r/보관")
+    #expect(repairedDestination(.string("//r/보관/a.txt"), source: nil, userText: "옮겨줘", [root]) == "/r/보관/a.txt")
+    #expect(webURLError(.string("http://localhost./"), allowLocal: false) != nil)
+    #expect(webURLError(.string("http://0.0.0.0/"), allowLocal: false) != nil)
+    #expect(webURLError(.string("http://[::]/"), allowLocal: false) != nil)
+}

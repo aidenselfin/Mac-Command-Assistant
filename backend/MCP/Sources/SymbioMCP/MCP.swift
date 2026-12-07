@@ -126,15 +126,45 @@ actor StdioSession: MCPSession {
     func close() async {
         try? input.close()
         for _ in 0..<400 where process.isRunning { try? await Task.sleep(for: .milliseconds(5)) }
-        if process.isRunning { process.terminate() }
+        if process.isRunning {
+            process.terminate()
+            for _ in 0..<200 where process.isRunning { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+        }
+        if process.isRunning { process.waitUntilExit() }
+        try? output.close()
         reader?.cancel()
+        reader = nil
         finish()
     }
 
     private func startReading() {
-        reader = Task { [output] in
-            do { for try await line in output.bytes.lines { self.receive(line) } } catch {}
-            self.finish()
+        // MCP stdio frames JSON-RPC messages strictly by LF ('\n'); Foundation's bytes.lines splits
+        // on U+2028/U+2029/U+0085 too, which corrupts file contents containing those characters.
+        let fd = output.fileDescriptor
+        reader = Task.detached { [weak self] in
+            var buffered = Data()
+            var chunk = [UInt8](repeating: 0, count: 65536)
+            while !Task.isCancelled {
+                let count = Darwin.read(fd, &chunk, chunk.count)
+                if count < 0, errno == EINTR { continue }
+                if count <= 0 { break }
+                buffered.append(contentsOf: chunk[..<count])
+                while let newline = buffered.firstIndex(of: 0x0A) {
+                    var slice = buffered[buffered.startIndex..<newline]
+                    if slice.last == 0x0D { slice = slice.dropLast() }
+                    let line = String(decoding: slice, as: UTF8.self)
+                    buffered = Data(buffered[(newline + 1)...])
+                    await self?.receive(line)
+                }
+            }
+            if !buffered.isEmpty {
+                let line = String(decoding: buffered, as: UTF8.self)
+                await self?.receive(line)
+            }
+            await self?.finish()
         }
     }
 
@@ -389,13 +419,23 @@ public actor MCPClient: ManagedMCPClient {
         do {
             raw = try await withTimeout(timeoutSeconds) { try await session.callTool(name, normalized) }
         } catch {
-            failed = true
             let timeout = ToolError.timeout("MCP 도구 실행 시간 초과; 자동 재실행하지 않습니다.")
             switch error {
-            case is TimeoutMarker: throw timeout
-            case is CancellationError: throw error
-            case let rpc as RPCError: throw rpc.code == 408 ? timeout : ToolError.connection("MCP protocol 요청 실패")
-            default: throw ToolError.connection("MCP 도구 연결 또는 실행 실패")
+            case is TimeoutMarker:
+                failed = true
+                throw timeout
+            case is CancellationError:
+                failed = true
+                throw error
+            case let rpc as RPCError:
+                if rpc.code == 408 {
+                    failed = true
+                    throw timeout
+                }
+                throw ToolError.connection("MCP protocol 요청 실패")
+            default:
+                failed = true
+                throw ToolError.connection("MCP 도구 연결 또는 실행 실패")
             }
         }
         return normalizeResult(raw, limit: maxResultChars)

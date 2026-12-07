@@ -327,3 +327,20 @@ func undoIsBusyDuringPendingInput(approvalPending: Bool) async throws {
     await #expect(throws: Boom.self) { try await controller.submit("또") }
     #expect(feedback.log.suffix(4) == ["exception", "state:PLANNING->ERROR", "state:ERROR->IDLE", "run_finished"])
 }
+
+@Test func voicePunctuationOnClarificationSelectsAndCancels() async throws {
+    let context = ClarificationContext("요약해줘", "file_candidate", ["/a/1.md", "/a/2.md"], 1)
+    let planner = try ScriptedPlanner(
+        [
+            .outcome(.clarification(Clarification("?", ["/a/1.md", "/a/2.md"], context))),
+            .outcome(.clarification(Clarification("?", ["/a/1.md", "/a/2.md"], context))),
+        ],
+        resume: [.outcome(.completed(Completed("요약 완료")))])
+    let controller = RuntimeController(planner)
+    _ = try await controller.submit("요약해줘")
+    let picked = try #require(try await controller.submit("2번.").completed)
+    #expect(picked.text == "요약 완료" && planner.resumeInputs.map(\.selection) == ["/a/2.md"])
+    _ = try await controller.submit("요약해줘")
+    let cancelled = try #require(try await controller.submit("취소.").completed)
+    #expect(cancelled.text.contains("취소") && controller.state == .idle)
+}

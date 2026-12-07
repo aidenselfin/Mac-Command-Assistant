@@ -170,3 +170,12 @@ private func call(_ name: String, _ arguments: JSON) -> ModelTurn {
     #expect(pending.context.attachment == target)
     #expect(model.calls[0].system.contains("사용자가 첨부한 파일"))
 }
+
+@Test func attachedFileLocationQueryDoesNotRequireReadingContent() async throws {
+    let config = try makeConfig()
+    let target = config.path("사진.png")
+    try writeText("x", target)
+    let (planner, _, _) = try make(config, [ModelTurn("파일 위치는 \(target) 입니다.", [])])
+    let done = try #require(try await planner.run("이 파일 어디 있어?", attachment: target).completed)
+    #expect(done.text.contains("사진.png"))
+}

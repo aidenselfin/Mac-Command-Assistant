@@ -60,6 +60,9 @@ extension Planner {
                     return items.count == 1 ? onlyListedPath(item, unique(state.seenPaths)) ?? item : item
                 }))
             }
+            if call.name == listFilesTool, let items = arguments["paths"]?.arrayValue {
+                arguments.set("paths", .array(items.map { onDiskPath($0, config.allowedDirectories) }))
+            }
             for key in ["path", "source"] {
                 if let value = arguments[key] { arguments.set(key, onDiskPath(value, config.allowedDirectories)) }
             }
@@ -112,7 +115,7 @@ extension Planner {
                 state.nextCallIndex += 1
                 continue
             }
-            if let outcome = try await acceptToolResult(state, call, result) { return outcome }
+            if let outcome = try await acceptToolResult(state, call, arguments: arguments, result) { return outcome }
             state.nextCallIndex += 1
         }
         return nil
@@ -311,7 +314,7 @@ extension Planner {
             })
     }
 
-    func acceptToolResult(_ state: LoopState, _ call: ToolCall, _ result: ToolResult) async throws
+    func acceptToolResult(_ state: LoopState, _ call: ToolCall, arguments: JSON, _ result: ToolResult) async throws
         -> PlannerOutcome?
     {
         if !result.ok {
@@ -348,12 +351,13 @@ extension Planner {
         }
         if contentReadTools.contains(call.name) {
             state.partialRead = state.partialRead ?? partialRead(call, result)
-            if let read = (try? JSON.parse(call.arguments))?["path"]?.stringValue, !state.readPaths.contains(read) {
+            if let read = arguments["path"]?.stringValue ?? (try? JSON.parse(call.arguments))?["path"]?.stringValue,
+               !state.readPaths.contains(read) {
                 state.readPaths.append(read)
             }
         }
         if call.name == findFilesTool, let structured = result.structured {
-            if let outcome = try await acceptFindResult(state, call, structured) { return outcome }
+            if let outcome = try await acceptFindResult(state, call, arguments: arguments, structured) { return outcome }
             if let override = state.findOverride {
                 resultText = override
                 state.findOverride = nil
@@ -365,13 +369,14 @@ extension Planner {
             state.groupPaths = unique(state.groupPaths + listed)
         } else if call.name == listFilesTool, let structured = result.structured {
             let files = structured["files"]?.arrayValue ?? []
-            if files.count == 1, let path = files[0]["path"]?.stringValue {  // "가장 최근 파일 줘": one pick is a draggable file too
-                state.foundPaths = [path]
+            let listedPaths = files.compactMap { $0["path"]?.stringValue }
+            if !listedPaths.isEmpty, listedPaths.count <= maxShow {  // "가장 최근 파일 줘", "최근 파일 두 개만 줘"
+                state.foundPaths = listedPaths
             }
             if destructiveRequest(state.userText), !files.isEmpty {
                 // Listed by the app, like find_files candidates; the approval screen shows the choice.
                 state.searchCompleted = true
-                state.seenPaths += files.compactMap { $0["path"]?.stringValue }
+                state.seenPaths += listedPaths
             }
         } else if contentReadTools.contains(call.name) && state.singleSearchCandidate != nil {
             state.candidateRead = true
@@ -389,7 +394,7 @@ extension Planner {
     }
 
     /// One decision for every file lookup: ask the user, stop, or pin the single match.
-    func acceptFindResult(_ state: LoopState, _ call: ToolCall, _ response: JSON) async throws -> PlannerOutcome? {
+    func acceptFindResult(_ state: LoopState, _ call: ToolCall, arguments: JSON, _ response: JSON) async throws -> PlannerOutcome? {
         state.searchCompleted = true
         let candidates = response["candidates"]?.arrayValue ?? []
         let candidatePaths = candidates.map { $0["path"]?.stringValue ?? "" }
@@ -397,14 +402,14 @@ extension Planner {
         state.findTried = true
         let decision = response["decision"]?.stringValue
         state.findNone = decision == "none"
-        if decision == "single" { state.foundPaths = [candidatePaths.first ?? ""] }
-        let arguments = (try? JSON.parse(call.arguments)) ?? .null
+        if decision == "single", let first = candidatePaths.first, !first.isEmpty { state.foundPaths = [first] }
         let kept = JSON.object(findArgumentKeys.compactMap { key in
             truthy(arguments[key]) ? (key, arguments[key]!) : nil
         })
         state.lastSearch = scalarPrefix(dumpsUnicode(kept), 500)
         if let named = Self.namedCandidates(state, response, roots: config.allowedDirectories) {
-            state.findOverride = named
+            state.findOverride = named.payload
+            if named.paths.count <= maxShow { state.foundPaths = named.paths }
             return nil
         }
         let complete = response["complete"]
@@ -465,6 +470,7 @@ extension Planner {
         {
             // "memo 파일들을 읽고 요약해줘", "csv 파일을 전부 바꿔줘": every match is a target.
             state.groupPaths = unique(state.groupPaths + candidatePaths)  // listed by the app: a move may use them
+            if candidatePaths.count <= maxShow { state.foundPaths = candidatePaths }
             state.findOverride = dumpsUnicode([
                 "decision": "all",
                 "note": .string(
@@ -522,18 +528,20 @@ extension Planner {
     /// Several files, each named in full by the user, are the targets: there is nothing to
     /// choose. (Two files of one name in different folders still make the user choose.)
     /// A file already in the named destination of a move or copy is not a source to choose.
-    static func namedCandidates(_ state: LoopState, _ response: JSON, roots: [URL] = []) -> String? {
+    static func namedCandidates(_ state: LoopState, _ response: JSON, roots: [URL] = []) -> (payload: String, paths: [String])? {
         if response["decision"]?.stringValue != "choose" || response["complete"] == .bool(false) { return nil }
         let destination = namedDestination(state.userText, roots)
         let paths = (response["candidates"]?.arrayValue ?? []).map { $0["path"]?.stringValue ?? "" }
             .filter { destination == nil || pathParent($0) != destination }
         let names = paths.map(pathName)
-        if paths.isEmpty || Set(names).count != names.count || !names.allSatisfy({ state.userText.contains($0) }) { return nil }
-        return dumpsUnicode([
+        let normalizedUserText = nfc(state.userText)
+        if paths.isEmpty || Set(names).count != names.count || !names.allSatisfy({ normalizedUserText.contains(nfc($0)) }) { return nil }
+        let payload = dumpsUnicode([
             "decision": "named",
             "note": "사용자가 이 파일들을 직접 지정했습니다. 묻지 말고 모두 처리하세요.",
             "paths": .array(paths.map(JSON.string)),
         ])
+        return (payload, paths)
     }
 
     func approvalRequired(_ state: LoopState, _ prepared: PreparedWrite) -> ApprovalRequired {
@@ -552,7 +560,9 @@ extension Planner {
             writeCompleted: state.writeCompleted, exposedToolNames: state.exposedToolNames,
             partialRead: state.partialRead, conditions: state.conditions, lastSearch: state.lastSearch,
             changedPaths: state.changedPaths, attachment: state.attachment, readPaths: state.readPaths,
-            foundPaths: state.foundPaths, groupPaths: state.groupPaths, callCounts: state.callCounts,
+            foundPaths: state.foundPaths, groupPaths: state.groupPaths, seenPaths: state.seenPaths,
+            findTried: state.findTried, findNone: state.findNone, knownTarget: state.knownTarget,
+            callCounts: state.callCounts,
             recoveries: state.recoveries, escalated: state.escalated, runSeconds: clock() - state.started)
         return ApprovalRequired(
             toolName: prepared.toolName, targetPath: prepared.targetPath, operation: prepared.operation,
@@ -578,8 +588,9 @@ extension Planner {
             exposedToolNames: context.exposedToolNames, partialRead: context.partialRead,
             conditions: context.conditions, lastSearch: context.lastSearch, changedPaths: context.changedPaths,
             attachment: context.attachment, readPaths: context.readPaths, foundPaths: context.foundPaths,
-            groupPaths: context.groupPaths, callCounts: context.callCounts, recoveries: context.recoveries,
-            escalated: context.escalated,
+            groupPaths: context.groupPaths, seenPaths: context.seenPaths, findTried: context.findTried,
+            findNone: context.findNone, knownTarget: context.knownTarget, callCounts: context.callCounts,
+            recoveries: context.recoveries, escalated: context.escalated,
             started: clock() - context.runSeconds)  // the approval wait does not count
     }
 

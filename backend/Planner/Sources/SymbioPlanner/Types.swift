@@ -168,6 +168,10 @@ public struct ApprovalContext: Equatable, Sendable, CustomStringConvertible, Cus
     public var readPaths: [String] = []
     public var foundPaths: [String] = []
     public var groupPaths: [String] = []
+    public var seenPaths: [String] = []
+    public var findTried: Bool = false
+    public var findNone: Bool = false
+    public var knownTarget: Bool = false
     public var callCounts: [String: Int] = [:]
     public var recoveries: Int = 0
     public var escalated: Bool = false
