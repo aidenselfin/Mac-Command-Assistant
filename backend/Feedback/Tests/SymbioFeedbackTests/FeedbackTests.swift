@@ -86,6 +86,14 @@ extension JSON {
         await h.loop.drain()
         #expect(try h.loop.activeLessons().isEmpty && h.loop.candidateLessons().isEmpty, "\(bad)")
     }
+    for safe in [
+        "파일 목록은 filesystem__list_directory 대신 local__list_files를 쓰세요.",
+        "긴 파일은 filesystem__read_text_file의 head 옵션을 사용하세요.",
+        "삭제 대상은 local__delete_files 호출 전 반드시 local__find_files로 확인하세요.",
+        "기존 파일 덮어쓰기 전에 먼저 내용을 읽으세요.",
+    ] {
+        #expect(!unsafeLessonPattern.search(safe), "\(safe)")
+    }
 }
 
 @Test func analyzerFailureIsContained() async throws {

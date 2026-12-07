@@ -68,7 +68,7 @@ final class FileBox {
         box.layer?.masksToBounds = true
         let chip = FileChip(frame: box.bounds)
         chip.file = file
-        chip.toolTip = "\(file.path)\n끌어서 Finder·메일·슬랙 등에 놓으세요"
+        chip.toolTip = "\(file.path)\n끌어서 Finder·메일·슬랙 등에 복사하세요"
         // Deferred: the drop callback runs inside the chip's own drag session, which show() replaces.
         chip.onDropped = { [weak self] droppedFile in
             Task { @MainActor in self?.drop(file: droppedFile) }
@@ -168,9 +168,9 @@ final class FileChip: NSView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard !isDragging, let file else { return }
+        guard !isDragging, let origin = dragOrigin, let file else { return }
         let current = convert(event.locationInWindow, from: nil)
-        if let origin = dragOrigin, hypot(current.x - origin.x, current.y - origin.y) < Self.dragThreshold {
+        if hypot(current.x - origin.x, current.y - origin.y) < Self.dragThreshold {
             return
         }
         guard Self.isSafeRegularFile(file) else {

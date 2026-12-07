@@ -281,7 +281,8 @@ extension Planner {
             }
             if state.singleSearchCandidate == nil {
                 let rawPath = arguments["path"]?.stringValue ?? ""
-                let inSeen = state.seenPaths.contains { nfc($0) == nfc(rawPath) }
+                let allowedPaths = state.seenPaths + state.previousFiles
+                let inSeen = allowedPaths.contains { nfc($0) == nfc(rawPath) }
                 if !inSeen && !writeTargetIsExplicit(arguments["path"], state.userText, []) {
                     return "열기 대상은 사용자가 말한 파일이거나 local__find_files 결과여야 합니다."
                 }
@@ -399,9 +400,9 @@ extension Planner {
             if !listedPaths.isEmpty, listedPaths.count <= maxShow {  // "가장 최근 파일 줘", "최근 파일 두 개만 줘"
                 state.foundPaths = listedPaths
             }
-            if destructiveRequest(state.userText), !files.isEmpty {
+            if (destructiveRequest(state.userText) || openRequested(state.userText)), !files.isEmpty {
                 // Listed by the app, like find_files candidates; the approval screen shows the choice.
-                state.searchCompleted = true
+                if destructiveRequest(state.userText) { state.searchCompleted = true }
                 state.seenPaths += listedPaths
             }
         } else if contentReadTools.contains(call.name) && state.singleSearchCandidate != nil {

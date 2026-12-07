@@ -340,6 +340,7 @@ final class LoopState {
     var foundPaths: [String]
     var groupPaths: [String]  // files local__group_files listed: grounded move sources
     var seenPaths: [String]
+    var previousFiles: [String]
     var emptyRetries: Int  // times an empty final reply was sent back for a real answer
     var confirmNudges: Int  // times a stalled "shall I?" reply was turned into a tool call
     var findTried: Bool  // local__find_files has run in this command
@@ -368,7 +369,8 @@ final class LoopState {
         writeCompleted: Bool = false, exposedToolNames: Set<String>? = nil, partialRead: String? = nil,
         conditions: [String] = [], lastSearch: String = "", changedPaths: [String] = [],
         attachment: String? = nil, readPaths: [String] = [], foundPaths: [String] = [],
-        groupPaths: [String] = [], seenPaths: [String] = [], emptyRetries: Int = 0, confirmNudges: Int = 0,
+        groupPaths: [String] = [], seenPaths: [String] = [], previousFiles: [String] = [],
+        emptyRetries: Int = 0, confirmNudges: Int = 0,
         findTried: Bool = false, findNone: Bool = false, findOverride: String? = nil,
         rankedCandidates: [String] = [], knownTarget: Bool = false, callCounts: [String: Int] = [:],
         recoveries: Int = 0, escalated: Bool = false, formatErrors: Int = 0, started: Double = 0
@@ -408,6 +410,7 @@ final class LoopState {
         self.foundPaths = foundPaths
         self.groupPaths = groupPaths
         self.seenPaths = seenPaths
+        self.previousFiles = previousFiles
         self.emptyRetries = emptyRetries
         self.confirmNudges = confirmNudges
         self.findTried = findTried

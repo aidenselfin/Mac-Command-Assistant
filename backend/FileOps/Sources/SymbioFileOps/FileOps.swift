@@ -305,6 +305,9 @@ public final class FileOperationJournal: SubJournal {
                 }
                 guard fsync(parent) == 0 else { throw lastPOSIXError() }
             }
+        } catch let error as POSIXError where error.code == .EEXIST {
+            try journal.markWriteFailed(entry)
+            throw error
         } catch {
             try journal.reconcileUncertainWrite(entry)
             throw error

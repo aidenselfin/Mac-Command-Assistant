@@ -165,11 +165,14 @@ public final class RuntimeController: @unchecked Sendable {
     /// Clears pending approval/clarification/attachment state and returns to `.idle`
     /// when a transport reconnect fails before an action can run.
     public func abortOnTransportFailure() {
-        lock.withLock {
+        let pending: ApprovalRequired? = lock.withLock {
+            let saved = _pendingApproval
             _attachment = nil
             _pending = nil
             _pendingApproval = nil
+            return saved
         }
+        if let pending { _ = planner.reject(pending.context) }
         if state != .idle {
             if state != .error { _ = try? transition(.error, "transport_reconnect_failed") }
             _ = try? transition(.idle, "error_observed")

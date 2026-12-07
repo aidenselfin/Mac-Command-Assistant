@@ -342,7 +342,8 @@ public final class RiskGuard: @unchecked Sendable {  // `pending` is behind `loc
         defer { onFinished?() }
         do {
             try writeNewFile(prepared.targetPath, data: prepared.payload, roots: roots)
-        } catch let error as POSIXError where error.code == .EEXIST {
+        } catch let error where error.isRejected {
+            // `inside()` or `O_EXCL` EEXIST failed before any file was created by this call.
             try? journal.markWriteFailed(entry)
             throw error
         } catch {

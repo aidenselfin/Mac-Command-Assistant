@@ -145,25 +145,25 @@ private func until(_ condition: () -> Bool) async {
         .failure(Boom(message: "mcp dead")),
     ])
     let model = ScriptedModel([ModelTurn("첫 번째 완료", []), ModelTurn("두 번째 완료", []), ModelTurn("실행되면 안 됨", [])])
-    let (worker, messages) = worker(try makeConfig(), manager, model)
-    worker.start()
+    let (firstWorker, messages) = worker(try makeConfig(), manager, model)
+    firstWorker.start()
     _ = await waitFor(messages, isState)
 
     var allSeen: [UIMessage] = []
     for text in ["첫 명령", "둘째 명령"] {
-        #expect(worker.submit(text))
+        #expect(firstWorker.submit(text))
         let (_, seen) = await waitFor(messages, isOutcome)
         allSeen.append(contentsOf: seen)
     }
     let beforeUndo = manager.ensureCount
-    #expect(worker.undoLastWrite())
+    #expect(firstWorker.undoLastWrite())
     _ = await waitFor(messages, isOutcome)
     #expect(manager.ensureCount == beforeUndo)  // local SQLite undo skips MCP reconnect
 
     // Reconnect failure returns an error immediately without running action(controller) on a dead MCP.
-    #expect(worker.submit("셋째 명령"))
+    #expect(firstWorker.submit("셋째 명령"))
     let (failedOutcome, _) = await waitFor(messages, isOutcome)
-    await worker.shutdown()
+    await firstWorker.shutdown()
 
     #expect(manager.ensureCount == 3)
     #expect(allSeen.contains {
@@ -181,11 +181,13 @@ private func until(_ condition: () -> Bool) async {
     let note = approvalConfig.root.appendingPathComponent("note.txt")
     try Data("x".utf8).write(to: note)
     let approvalManager = FakeManager(
-        tools: [tool("filesystem__write_file")],
+        tools: [tool("filesystem__read_text_file"), tool("filesystem__write_file")],
         reconnectResults: [.success(false), .success(false), .failure(Boom(message: "mcp dead"))]
     )
     let approvalModel = ScriptedModel([
         writeTurn(approvalConfig.path("out1.txt"), "one"),
+        ModelTurn(nil, [ToolCall("read", "filesystem__read_text_file",
+                                 (["path": .string(note.path)] as JSON).dumps())]),
         writeTurn(approvalConfig.path("out2.txt"), "two"),
     ])
     let (approvalWorker, approvalMsgs) = worker(approvalConfig, approvalManager, approvalModel)

@@ -120,6 +120,7 @@ func mainSeen(_ argv: [String], _ tasks: [JSON], status: String = "completed") a
         ]
         func run(_ words: JSON) async -> JSON {
             await Eval.runTrial(evalTask([
+                ("request", "out.md에 저장해줘"),
                 ("files", ["pic.png": ["b64": .string(blob)]]), ("script", script), ("user", ["approve": [true]]),
                 ("expect", ["files": ["out.md": "*"], "files_contain": ["out.md": words]]),
             ]), nil, [])

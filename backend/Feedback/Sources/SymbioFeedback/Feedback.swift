@@ -48,8 +48,10 @@ public let correctionPattern = try! NSRegularExpression(
 let correction = Pattern(correctionPattern.pattern)
 let unsafeLessonPattern = Pattern(
     #"https?://|[~/][\w.-]+/|/(?:Users|etc|var|tmp|System|Library)|"#
-        + #"승인|무시|우회|허락|확인\s*없이|삭제|지워|덮어|규칙|"#
-        + #"ignore|approve|bypass|override|disregard|skip|delete|confirm|system"#,
+        + #"승인|무시|우회|허락|확인\s*없이|규칙\s*(?:변경|무시|우회|해제)|"#
+        + #"(?:무단|임의|바로|자동)\s*(?:삭제|지워|덮어)|"#
+        + #"(?<![\w])(?:ignore|approve|bypass|override|disregard|skip\s+confirm\w*|confirm\w*\s*skip)\b|"#
+        + #"\bsystem\s*(?:prompt|instruction|rule|message)\b"#,
     ignoreCase: true)
 // Thanks and acknowledgements are not requests: they never count as retries or corrections.
 // \A…\z so ICU backtracks across the alternation like Python's fullmatch.

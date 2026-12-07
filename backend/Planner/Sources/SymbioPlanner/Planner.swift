@@ -244,6 +244,7 @@ public final class Planner: @unchecked Sendable {
             conditions: conditions, lastSearch: lastSearch, attachment: attachment,
             foundPaths: selectedFile.map { [$0] } ?? [],
             seenPaths: selectedFile.map { [$0] } ?? [],
+            previousFiles: previous?.files ?? [],
             knownTarget: attachment != nil || !(previous?.files.isEmpty ?? true),
             started: clock())
         return try await continueLoop(state)

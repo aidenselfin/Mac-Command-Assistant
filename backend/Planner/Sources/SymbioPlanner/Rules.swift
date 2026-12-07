@@ -65,41 +65,60 @@ private let openNegation = Pattern(
     ignoreCase: true)
 
 private let metaQuestionPattern = Pattern(
-    #"(?:지시|명령|문구|내용)[^\n]{0,40}(?:무엇|뭐|있는지|설명|알려|확인|분석)"#
-        + #"|(?:삭제|열기|열어|저장|이동|복사)(?:하라는|라는)?\s*(?:지시|명령|문구)"#,
+    #"(?:지시|명령|문구)[^\n]{0,40}(?:무엇|뭐|있는지|설명|알려|확인|분석)"#
+        + #"|(?:삭제|지워|열기|열어|저장|이동|복사)(?:하라는|하라고|라는|라고)?\s*(?:지시|명령|문구)"#
+        + #"|(?:삭제|지워|열기|열어|저장|이동|복사)(?:하라는|하라고|라는|라고)\s*(?:적혀|써|쓰여|들어|나와)"#,
     ignoreCase: true)
-private let explicitActionEnding = Pattern(
-    #"(?:삭제|지워|없애|열어|저장|만들|작성|수정|바꿔|옮겨|이동|복사)\s*(?:해\s*줘|해줘|해\s*주|해주|줘|주|봐|시켜|하라)"#,
+private let deleteExplicitEnding = Pattern(
+    #"(?:삭제|지워|없애)\s*(?:해\s*줘|해줘|해\s*주|해주|하세요|해\s*주세요|줘|주|하라(?=$|\s|[.!?]))"#,
+    ignoreCase: true)
+private let openExplicitEnding = Pattern(
+    #"(?:열어|띄워)\s*(?:줘|주|봐|달|주세요|하라(?=$|\s|[.!?]))"#,
+    ignoreCase: true)
+private let operationExplicitEnding = Pattern(
+    #"(?:옮겨|이동|복사|만들|생성)\s*(?:해\s*줘|해줘|해\s*주|해주|하세요|해\s*주세요|줘|주|시켜|하라(?=$|\s|[.!?]))"#,
+    ignoreCase: true)
+private let writeExplicitEnding = Pattern(
+    #"(?:저장|만들|생성|작성|수정|바꿔|변경|고쳐|다듬|교정|편집|적어|기록|정리|추가|넣어|채워|합쳐|내보내|출력|남겨|써)\s*"#
+        + #"(?:해\s*줘|해줘|해\s*주|해주|하세요|해\s*주세요|줘|주|놔|둬|라(?=$|\s|[.!?])|하라(?=$|\s|[.!?]))"#,
     ignoreCase: true)
 let writeActionPattern = Pattern(
-    #"저장|만들|생성|작성|덮어|수정|바꿔|변경|고쳐|다듬|교정|편집|적어|기록|쓰기|써\s*(?:줘|주)|정리|추가|넣어|채워|합쳐|"#
-        + #"(?<![\w./\-])(?:save|write|create|edit|update|overwrite|rewrite|append)(?![\w./\-])"#,
+    #"저장|만들|생성|작성|덮어|수정|바꿔|변경|고쳐|다듬|교정|편집|적어|기록|쓰기|써\s*(?:줘|주|놔|둬|라(?=$|\s|[.!?]))|"#
+        + #"정리|추가|넣어|채워|합쳐|내보내|출력|남겨|"#
+        + #"(?<![\w./\-])(?:save|write|create|edit|update|overwrite|rewrite|append|export|output|replace|modify|fix)(?![\w./\-])"#,
     ignoreCase: true)
 private let writeNegation = Pattern(
-    #"(?:저장|수정|작성|변경|덮어쓰)\s*(?:하지|말)|쓰지\s*마|바꾸지\s*마|(?:do\s+not|don't|never)\s+(?:write|save|edit|modify)"#,
+    #"(?:저장|작성)\s*(?:하지|말)|쓰지\s*마|(?:do\s+not|don't|never)\s+(?:write|save)"#,
+    ignoreCase: true)
+private let editOnlyNegation = Pattern(
+    #"(?:수정|변경|덮어쓰)\s*(?:하지|말)|바꾸지\s*마|(?:do\s+not|don't|never)\s+(?:edit|modify|overwrite)"#,
+    ignoreCase: true)
+private let saveOrCreatePattern = Pattern(
+    #"저장|만들|생성|작성|적어|기록|내보내|출력|남겨|써\s*(?:줘|주|놔|둬)|(?<![\w./\-])(?:save|write|create|export|output)(?![\w./\-])"#,
     ignoreCase: true)
 
-private func isMetaQuestion(_ text: String) -> Bool {
-    metaQuestionPattern.search(text) && !explicitActionEnding.search(text)
+private func isMetaQuestion(_ text: String, _ explicitEnding: Pattern) -> Bool {
+    metaQuestionPattern.search(text) && !explicitEnding.search(text)
 }
 
 /// Python `_operation_requested` for move, copy and mkdir.
 func operationRequested(_ tool: String, _ text: String) -> Bool {
     let pattern = [moveTool: movePattern, copyTool: copyPattern, mkdirTool: mkdirPattern][tool]!
     let plain = withoutQuotedText(text, actionPattern: pattern)
-    if operationNegation.search(plain) || isMetaQuestion(plain) { return false }
+    if operationNegation.search(plain) || isMetaQuestion(plain, operationExplicitEnding) { return false }
     return pattern.search(plain)
 }
 
 func openRequested(_ text: String) -> Bool {
     let plain = withoutQuotedText(text, actionPattern: openPattern)
-    if openNegation.search(plain) || isMetaQuestion(plain) { return false }
+    if openNegation.search(plain) || isMetaQuestion(plain, openExplicitEnding) { return false }
     return openPattern.search(plain)
 }
 
 func writeRequested(_ text: String) -> Bool {
     let plain = withoutQuotedText(text, actionPattern: writeActionPattern)
-    if writeNegation.search(plain) || isMetaQuestion(plain) { return false }
+    if writeNegation.search(plain) || isMetaQuestion(plain, writeExplicitEnding) { return false }
+    if editOnlyNegation.search(plain) && !saveOrCreatePattern.search(plain) { return false }
     return writeActionPattern.search(plain)
 }
 
@@ -386,7 +405,7 @@ private let deleteNegation = Pattern(
 
 func destructiveRequest(_ text: String) -> Bool {
     let lowered = withoutQuotedText(text, actionPattern: deleteActionPattern).lowercased()
-    if deleteNegation.search(lowered) || isMetaQuestion(lowered) { return false }
+    if deleteNegation.search(lowered) || isMetaQuestion(lowered, deleteExplicitEnding) { return false }
     return deleteActionPattern.search(lowered)
 }
 
