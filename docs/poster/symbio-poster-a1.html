@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Symbio (Voice-Action AI) — 데모데이 포스터 (A1 세로)</title>
+  <style>
+    /* ============================================================
+       [규격] A1 세로 (594mm × 841mm, 1페이지 고정)
+       - Chrome/Playwright PDF 출력: preferCSSPageSize + printBackground
+       - A1 가독성 기준: 본문 최소 24px (18pt), 캡션 최소 20px (15pt)
+       ============================================================ */
+    :root {
+      --bg-page: #FFFFFF;
+      --bg-card: #FFFFFF;
+      --bg-soft: #F8FAFC;
+      --ink-primary: #0F172A;
+      --ink-secondary: #334155;
+      --ink-muted: #475569;
+      --border: #D8E2EF;
+      --border-strong: #CBD5E1;
+
+      --brand-navy: #13294B;
+      --brand-blue: #0284C7;
+      --brand-blue-light: #E0F2FE;
+
+      --purple: #7C3AED;
+      --purple-bg: #F5F3FF;
+      --purple-border: #DDD6FE;
+
+      --emerald: #059669;
+      --emerald-bg: #ECFDF5;
+      --emerald-border: #A7F3D0;
+
+      --amber: #D97706;
+      --amber-bright: #F59E0B;
+      --amber-bg: #FFFBEB;
+      --amber-border: #FDE68A;
+
+      --coral: #DC2626;
+      --coral-bg: #FEF2F2;
+      --coral-border: #FECACA;
+
+      --font-sans: "Apple SD Gothic Neo", "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      --font-mono: "SF Mono", Menlo, Consolas, monospace;
+
+      --radius-lg: 24px;
+      --radius-md: 18px;
+      --radius-sm: 12px;
+    }
+
+    @page {
+      size: 594mm 841mm;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    html, body {
+      width: 594mm;
+      height: 841mm;
+      overflow: hidden;
+      background: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      line-height: 1.38;
+      word-break: keep-all;
+    }
+
+    .poster {
+      width: 594mm;
+      height: 841mm;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-page);
+    }
+
+    /* ============================================================
+       1. 상단 컬러 배너
+       ============================================================ */
+    .hero {
+      position: relative;
+      background: linear-gradient(122deg, #0F2347 0%, #17376B 52%, #0369A1 100%);
+      color: #FFFFFF;
+      padding: 36px 56px 34px;
+      display: grid;
+      grid-template-columns: 1fr 590px;
+      gap: 36px;
+      align-items: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.16), transparent 36%),
+        radial-gradient(circle at 88% 80%, rgba(16, 185, 129, 0.14), transparent 38%),
+        linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: auto, auto, 56px 56px, 56px 56px;
+      pointer-events: none;
+    }
+
+    .hero-accent-bar {
+      display: grid;
+      grid-template-columns: 3fr 3fr 2fr 1.5fr;
+      height: 11px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+    .accent-navy   { background: #13294B; }
+    .accent-blue   { background: #0284C7; }
+    .accent-green  { background: #10B981; }
+    .accent-yellow { background: #F59E0B; }
+
+    .hero-left {
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(255, 255, 255, 0.13);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      color: #E0F2FE;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 7px 20px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero-eyebrow .dot-blue   { width: 10px; height: 10px; border-radius: 50%; background: #38BDF8; }
+    .hero-eyebrow .dot-green  { width: 10px; height: 10px; border-radius: 50%; background: #34D399; }
+    .hero-eyebrow .dot-yellow { width: 10px; height: 10px; border-radius: 50%; background: #FBBF24; }
+
+    .hero-title {
+      font-size: 88px;
+      font-weight: 900;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      margin-bottom: 12px;
+      color: #FFFFFF;
+    }
+
+    .hero-title .brand-sub {
+      color: #7DD3FC;
+      font-weight: 800;
+      font-size: 62px;
+    }
+
+    .hero-subtitle {
+      font-size: 42px;
+      font-weight: 800;
+      color: #FEF08A;
+      line-height: 1.24;
+      letter-spacing: -0.015em;
+      margin-bottom: 10px;
+    }
+
+    .hero-tagline {
+      font-size: 27px;
+      font-weight: 500;
+      color: #E2E8F0;
+      line-height: 1.35;
+    }
+
+    .hero-tagline strong {
+      color: #FFFFFF;
+      font-weight: 800;
+      border-bottom: 3px solid #34D399;
+      padding-bottom: 2px;
+    }
+
+    .hero-verbs {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+      flex-wrap: nowrap;
+    }
+
+    .hero-verbs span {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1.5px solid rgba(255, 255, 255, 0.34);
+      color: #FFFFFF;
+      font-size: 24px;
+      font-weight: 800;
+      padding: 8px 18px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* 우측 상단 소속·이름·GitHub 카드 */
+    .hero-meta {
+      position: relative;
+      z-index: 1;
+      background: rgba(255, 255, 255, 0.11);
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      border-radius: var(--radius-lg);
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .meta-author-badge {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--brand-navy);
+      border-radius: 14px;
+      padding: 14px 20px;
+      border-left: 8px solid var(--amber-bright);
+    }
+
+    .meta-author-label {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .meta-author-name {
+      font-size: 27px;
+      font-weight: 900;
+      color: var(--brand-navy);
+      letter-spacing: -0.015em;
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+      padding-bottom: 11px;
+    }
+
+    .meta-row:last-of-type {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .meta-label {
+      font-size: 20px;
+      font-weight: 700;
+      color: #CBD5E1;
+      flex-shrink: 0;
+    }
+
+    .meta-value.mono {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      color: #BAE6FD;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .meta-stack {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .stack-pill {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      color: #FFFFFF;
+      font-size: 17px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* ============================================================
+       메인 본문 컨테이너
+       ============================================================ */
+    .main-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding: 26px 48px 20px;
+      background: #FFFFFF;
+      min-height: 0;
+    }
+
+    .middle-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      min-height: 0;
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 2.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 0;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 3px solid var(--brand-navy);
+      flex-shrink: 0;
+    }
+
+    .section-title-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .section-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 13px;
+      background: var(--brand-navy);
+      color: #FFFFFF;
+      font-size: 26px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .section-num.green  { background: var(--emerald); }
+    .section-num.amber  { background: var(--amber); }
+
+    .section-title {
+      font-size: 40px;
+      font-weight: 900;
+      color: var(--ink-primary);
+      letter-spacing: -0.02em;
+    }
+
+    .section-badge {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--brand-blue);
+      background: var(--brand-blue-light);
+      padding: 7px 16px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .section-badge.green {
+      color: #047857;
+      background: var(--emerald-bg);
+      border: 1.5px solid var(--emerald-border);
+    }
+
+    .section-badge.amber {
+      color: #B45309;
+      background: var(--amber-bg);
+      border: 1.5px solid var(--amber-border);
+    }
+
+    /* ============================================================
+       2. 좌측 중단: 문제 + 3단계 플로우 + 양방향 DnD 띠 + 실제 UI
+       ============================================================ */
+    .problem-box {
+      background: var(--coral-bg);
+      border: 2px solid var(--coral-border);
+      border-left: 9px solid var(--coral);
+      border-radius: var(--radius-md);
+      padding: 16px 22px;
+      flex-shrink: 0;
+    }
+
+    .problem-label {
+      display: inline-block;
+      font-size: 23px;
+      font-weight: 800;
+      color: var(--coral);
+      margin-bottom: 6px;
+    }
+
+    .problem-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .problem-list li {
+      font-size: 24px;
+      font-weight: 600;
+      color: #450A0A;
+      line-height: 1.36;
+      padding-left: 22px;
+      position: relative;
+    }
+
+    .problem-list li::before {
+      content: "▪";
+      position: absolute;
+      left: 0;
+      color: var(--coral);
+      font-weight: 800;
+    }
+
+    .flow-section {
+      flex-shrink: 0;
+    }
+
+    .flow-section-title {
+      font-size: 25px;
+      font-weight: 800;
+      color: var(--brand-navy);
+      margin-bottom: 10px;
+    }
+
+    .flow-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .flow-card {
+      display: grid;
+      grid-template-columns: 58px 1fr auto;
+      align-items: center;
+      gap: 15px;
+      background: var(--bg-soft);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 13px 18px;
+    }
+
+    .flow-card.step-1 { border-left: 9px solid #0284C7; }
+    .flow-card.step-2 { border-left: 9px solid #13294B; }
+    .flow-card.step-3 { border-left: 9px solid #059669; background: #F0FDF9; border-color: var(--emerald-border); }
+
+    .flow-icon {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 27px;
+      font-weight: 900;
+      color: #FFFFFF;
+    }
+
+    .step-1 .flow-icon { background: #0284C7; }
+    .step-2 .flow-icon { background: #13294B; }
+    .step-3 .flow-icon { background: #059669; }
+
+    .flow-content h4 {
+      font-size: 27px;
+      font-weight: 800;
+      color: var(--ink-primary);
+      margin-bottom: 2px;
+    }
+
+    .flow-content p {
+      font-size: 23.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      line-height: 1.32;
+    }
+
+    .flow-content b {
+      color: var(--ink-primary);
+      font-weight: 800;
+    }
+
+    .flow-tag {
+      font-size: 19px;
+      font-weight: 800;
+      padding: 7px 14px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .step-1 .flow-tag { background: #E0F2FE; color: #0369A1; }
+    .step-2 .flow-tag { background: #FEF3C7; color: #B45309; }
+    .step-3 .flow-tag { background: #D1FAE5; color: #047857; }
+
+    .flow-arrow {
+      text-align: center;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--brand-blue);
+      line-height: 0.6;
+      margin: -2px 0;
+    }
+
+    /* 양방향 드래그앤드롭 도식 띠 */
+    .dnd-strip {
+      display: grid;
+      grid-template-columns: 0.95fr auto 1.35fr auto 1fr auto 1.05fr;
+      align-items: center;
+      gap: 10px;
+      background: var(--purple-bg);
+      border: 2px solid var(--purple-border);
+      border-left: 9px solid var(--purple);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      flex-shrink: 0;
+    }
+
+    .dnd-step {
+      text-align: center;
+      font-size: 23px;
+      font-weight: 800;
+      color: var(--ink-primary);
+      line-height: 1.28;
+    }
+
+    .dnd-step small {
+      display: block;
+      margin-top: 3px;
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .dnd-step.hi {
+      background: #FFFFFF;
+      border: 2px solid #C4B5FD;
+      border-radius: 12px;
+      padding: 9px 10px;
+    }
+
+    .dnd-arrow {
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--purple);
+    }
+
+    /* 실제 macOS SwiftUI 앱 화면 캡처 2장 영역 */
+    .ui-showcase {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #F4F7FB;
+      border: 2px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px 22px;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .ui-showcase-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .ui-showcase-title {
+      font-size: 25px;
+      font-weight: 800;
+      color: var(--brand-navy);
+    }
+
+    .ui-showcase-pill {
+      font-size: 19px;
+      font-weight: 800;
+      color: #047857;
+      background: var(--emerald-bg);
+      border: 1.5px solid var(--emerald-border);
+      padding: 5px 15px;
+      border-radius: 999px;
+    }
+
+    .screenshot-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      align-items: center;
+      min-height: 0;
+    }
+
+    .screenshot-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .screenshot-frame {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .screenshot-frame img {
+      max-width: 100%;
+      max-height: 590px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 14px;
+      border: 2px solid #CBD5E1;
+      display: block;
+      background: #FFFFFF;
+    }
+
+    .screenshot-caption {
+      font-size: 23px;
+      font-weight: 800;
+      color: var(--ink-primary);
+      text-align: center;
+      background: #FFFFFF;
+      border: 1.5px solid var(--border);
+      padding: 7px 18px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .screenshot-caption span {
+      color: var(--brand-blue);
+    }
+
+    /* ============================================================
+       3. 우측 중단: 핵심 공학 성과 (지침 A/B 실험)
+       ============================================================ */
+    .exp-meta-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #F1F5F9;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 13px 20px;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      flex-shrink: 0;
+    }
+
+    .exp-meta-bar strong {
+      color: var(--brand-navy);
+    }
+
+    /* KPI 3종 카드 */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .kpi-card {
+      border-radius: var(--radius-md);
+      padding: 20px 14px;
+      text-align: center;
+      border: 2px solid var(--border);
+      background: var(--bg-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-card.highlight-blue {
+      background: #F0F9FF;
+      border-color: #BAE6FD;
+      border-top: 8px solid var(--brand-blue);
+    }
+
+    .kpi-card.highlight-green {
+      background: var(--emerald-bg);
+      border-color: var(--emerald-border);
+      border-top: 8px solid var(--emerald);
+    }
+
+    .kpi-card.highlight-amber {
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+      border-top: 8px solid var(--amber-bright);
+    }
+
+    .kpi-label {
+      font-size: 23px;
+      font-weight: 800;
+      color: var(--ink-secondary);
+    }
+
+    .kpi-big {
+      font-size: 76px;
+      font-weight: 900;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+    }
+
+    .kpi-big.blue  { color: var(--brand-blue); }
+    .kpi-big.green { color: var(--emerald); }
+    .kpi-big.amber { color: var(--amber); }
+
+    .kpi-sub {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    /* 단순화·정밀 눈금 SVG 차트 영역 */
+    .chart-card {
+      background: var(--bg-soft);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .chart-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .chart-title {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--ink-primary);
+    }
+
+    .chart-badge {
+      font-size: 20px;
+      font-weight: 800;
+      color: #047857;
+      background: var(--emerald-bg);
+      border: 1.5px solid var(--emerald-border);
+      padding: 5px 14px;
+      border-radius: 999px;
+    }
+
+    .chart-takeaway {
+      background: #FFFFFF;
+      border: 1.5px solid var(--border);
+      border-left: 6px solid var(--emerald);
+      border-radius: 12px;
+      padding: 12px 18px;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--brand-navy);
+      line-height: 1.32;
+    }
+
+    /* 코드 이관 불릿 카드 */
+    .code-box {
+      flex: 1;
+      background: #FFFFFF;
+      border: 2px solid var(--border);
+      border-left: 9px solid var(--brand-blue);
+      border-radius: var(--radius-md);
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .code-box-title {
+      font-size: 27px;
+      font-weight: 900;
+      color: var(--brand-navy);
+    }
+
+    .code-bullets {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .code-bullets li {
+      font-size: 24.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      padding-left: 32px;
+      position: relative;
+      line-height: 1.38;
+    }
+
+    .code-bullets li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      color: var(--emerald);
+      font-weight: 900;
+      font-size: 25px;
+    }
+
+    .code-bullets strong {
+      color: var(--ink-primary);
+      font-weight: 800;
+    }
+
+    /* 핵심 인사이트 1줄 배너 */
+    .insight-banner {
+      background: linear-gradient(95deg, #13294B 0%, #0369A1 100%);
+      color: #FFFFFF;
+      border-radius: var(--radius-md);
+      padding: 24px 28px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      border-left: 10px solid var(--amber-bright);
+      flex-shrink: 0;
+    }
+
+    .insight-tag {
+      background: var(--amber-bright);
+      color: #0F172A;
+      font-size: 20px;
+      font-weight: 900;
+      padding: 7px 15px;
+      border-radius: 10px;
+      flex-shrink: 0;
+      letter-spacing: 0.04em;
+    }
+
+    .insight-text {
+      font-size: 29px;
+      font-weight: 800;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+    }
+
+    /* ============================================================
+       4. 하단: 데모데이 체험 존 (시나리오 4개 + GitHub QR 박스)
+       ============================================================ */
+    .demo-zone {
+      background: var(--bg-card);
+      border: 2.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px 32px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      flex-shrink: 0;
+    }
+
+    .demo-content {
+      display: grid;
+      grid-template-columns: 1fr 336px;
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    .scenario-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .scenario-card {
+      background: var(--bg-soft);
+      border: 2px solid var(--border);
+      border-top: 8px solid var(--brand-blue);
+      border-radius: var(--radius-md);
+      padding: 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .scenario-card.s0 { border-top-color: var(--purple); }
+    .scenario-card.s2 { border-top-color: var(--emerald); }
+    .scenario-card.s3 { border-top-color: var(--amber-bright); }
+
+    .scenario-num {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--brand-blue);
+      letter-spacing: 0.02em;
+    }
+    .s0 .scenario-num { color: var(--purple); }
+    .s2 .scenario-num { color: var(--emerald); }
+    .s3 .scenario-num { color: var(--amber); }
+
+    .scenario-title {
+      font-size: 27px;
+      font-weight: 900;
+      color: var(--ink-primary);
+      line-height: 1.22;
+    }
+
+    .scenario-cmd {
+      background: #FFFFFF;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 11px 13px;
+      font-size: 23px;
+      font-weight: 700;
+      color: var(--brand-navy);
+      line-height: 1.32;
+    }
+
+    .scenario-arrow {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .scenario-desc {
+      font-size: 23.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      line-height: 1.36;
+    }
+
+    .scenario-desc strong {
+      color: var(--ink-primary);
+      font-weight: 800;
+    }
+
+    /* GitHub 저장소 QR 카드 */
+    .qr-card {
+      background: linear-gradient(155deg, #13294B 0%, #1E3A5F 100%);
+      color: #FFFFFF;
+      border-radius: var(--radius-md);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      gap: 12px;
+      border-top: 8px solid var(--amber-bright);
+    }
+
+    .qr-title {
+      font-size: 26px;
+      font-weight: 900;
+      color: #FFFFFF;
+    }
+
+    .qr-box {
+      width: 244px;
+      height: 244px;
+      background: #FFFFFF;
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-box img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    .qr-url {
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 700;
+      color: #FEF08A;
+      background: rgba(255, 255, 255, 0.12);
+      padding: 7px 10px;
+      border-radius: 10px;
+      width: 100%;
+      word-break: break-all;
+      line-height: 1.3;
+    }
+
+    .qr-caption {
+      font-size: 19px;
+      font-weight: 600;
+      color: #E2E8F0;
+      line-height: 1.32;
+    }
+
+    /* ============================================================
+       하단 푸터
+       ============================================================ */
+    .footer {
+      background: #F1F5F9;
+      border-top: 2px solid var(--border);
+      padding: 15px 48px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 21px;
+      font-weight: 700;
+      color: #334155;
+      flex-shrink: 0;
+    }
+
+    .footer strong {
+      color: var(--brand-navy);
+    }
+  </style>
+</head>
+<body>
+  <div class="poster">
+
+    <!-- ==========================================================
+         1. 상단 컬러 배너
+         ========================================================== -->
+    <header class="hero">
+      <div class="hero-left">
+        <div class="hero-eyebrow">
+          <span class="dot-blue"></span>
+          <span class="dot-green"></span>
+          <span class="dot-yellow"></span>
+          <span>Safety-first macOS AI file assistant · Demo Day</span>
+        </div>
+        <h1 class="hero-title">
+          Symbio <span class="brand-sub">(Voice-Action AI)</span>
+        </h1>
+        <p class="hero-subtitle">말하거나 끌어다 놓으면, 승인한 것만 실행하는 Mac 파일 비서</p>
+        <p class="hero-tagline">
+          LLM에게 시스템 권한을 넘기지 않고, <strong>코드가 검증하고 승인받아 실행</strong>합니다
+        </p>
+        <div class="hero-verbs">
+          <span>🎙 말로 시킨다</span>
+          <span>📎 끌어다 놓는다</span>
+          <span>✅ 승인한 것만 실행</span>
+          <span>↩ 한 번에 되돌린다</span>
+        </div>
+      </div>
+
+      <aside class="hero-meta">
+        <div class="meta-author-badge">
+          <span class="meta-author-label">발표자</span>
+          <span class="meta-author-name">25학번 융합인재학부 김주현</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">GitHub</span>
+          <span class="meta-value mono">github.com/aidenselfin/Mac-Command-Assistant</span>
+        </div>
+        <div class="meta-stack">
+          <span class="stack-pill">macOS Native</span>
+          <span class="stack-pill">Swift 6 · SwiftUI</span>
+          <span class="stack-pill">MCP</span>
+          <span class="stack-pill">SQLite Undo</span>
+        </div>
+      </aside>
+    </header>
+
+    <!-- 네이비 / 블루 / 그린 / 옐로우 4색 포인트 바 -->
+    <div class="hero-accent-bar" aria-hidden="true">
+      <div class="accent-navy"></div>
+      <div class="accent-blue"></div>
+      <div class="accent-green"></div>
+      <div class="accent-yellow"></div>
+    </div>
+
+    <!-- ==========================================================
+         메인 본문 (중단 2단 + 하단 데모데이 체험 존)
+         ========================================================== -->
+    <main class="main-body">
+      <section class="middle-grid">
+
+        <!-- ========================================================
+             2. 좌측 중단: 문제 & 안전 실행 구조 + 양방향 DnD + 실제 UI
+             ======================================================== -->
+        <article class="panel">
+          <div class="section-header">
+            <div class="section-title-group">
+              <span class="section-num">01</span>
+              <h2 class="section-title">문제 &amp; 안전 실행 구조</h2>
+            </div>
+            <span class="section-badge">Code-Verified Safety</span>
+          </div>
+
+          <!-- 문제 요약 -->
+          <div class="problem-box">
+            <span class="problem-label">기존 AI 에이전트의 한계와 해결</span>
+            <ul class="problem-list">
+              <li>모델에게 임의 실행 권한을 맡기면 오판·문서 속 악성 지시로 파일이 무단 삭제·유출될 수 있습니다.</li>
+              <li>Symbio는 LLM을 도구 선택기로 제한하고, 경로 검증·사용자 승인·Undo 복원을 코드로 강제합니다.</li>
+            </ul>
+          </div>
+
+          <!-- 3단계 시스템 로직 플로우차트 -->
+          <div class="flow-section">
+            <div class="flow-section-title">3단계 시스템 로직 플로우차트</div>
+            <div class="flow-steps">
+              <div class="flow-card step-1">
+                <div class="flow-icon">①</div>
+                <div class="flow-content">
+                  <h4>음성 · 자연어 · 드래그앤드롭 입력</h4>
+                  <p>오른쪽 ⌥를 누른 채 말하면 Groq Whisper가 받아 적고, Finder 파일을 끌어다 놓으면 그 파일 하나만 대상이 됩니다.</p>
+                </div>
+                <span class="flow-tag">⌥ 음성 · 📎 드롭</span>
+              </div>
+
+              <div class="flow-arrow">↓</div>
+
+              <div class="flow-card step-2">
+                <div class="flow-icon">②</div>
+                <div class="flow-content">
+                  <h4>고정 도구 + 코드 검증</h4>
+                  <p>허용 도구만 노출하고, 허용 폴더 경계·심볼릭 링크 우회·인자를 코드가 검증합니다. <b>승인 뒤 파일이 바뀌면 실행하지 않습니다.</b></p>
+                </div>
+                <span class="flow-tag">경로·변조 차단</span>
+              </div>
+
+              <div class="flow-arrow">↓</div>
+
+              <div class="flow-card step-3">
+                <div class="flow-icon">③</div>
+                <div class="flow-content">
+                  <h4>사용자 승인 + Undo 복원</h4>
+                  <p>파일 쓰기·이동·삭제는 호출마다 1회용 승인 후 실행되며, SQLite 작업 기록으로 최근 변경을 즉시 되돌립니다.</p>
+                </div>
+                <span class="flow-tag">승인 · 즉시 복원</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 양방향 드래그앤드롭 띠 -->
+          <div class="dnd-strip" aria-label="양방향 드래그앤드롭 흐름">
+            <div class="dnd-step">🗂 Finder<small>파일 끌기</small></div>
+            <div class="dnd-arrow">→</div>
+            <div class="dnd-step hi">📎 Symbio<small>이 파일만 대상 · 폴더 밖·링크 차단</small></div>
+            <div class="dnd-arrow">→</div>
+            <div class="dnd-step">✅ 승인 · 실행<small>결과 파일은 칩으로</small></div>
+            <div class="dnd-arrow">→</div>
+            <div class="dnd-step">✉️ 메일 · 슬랙<small>칩을 끌어 복사</small></div>
+          </div>
+
+          <!-- 실제 Symbio macOS SwiftUI 앱 화면 2장 -->
+          <div class="ui-showcase">
+            <div class="ui-showcase-head">
+              <span class="ui-showcase-title">실제 Symbio macOS 네이티브 UI (SwiftUI)</span>
+              <span class="ui-showcase-pill">실제 앱 화면</span>
+            </div>
+
+            <div class="screenshot-grid">
+              <figure class="screenshot-item">
+                <div class="screenshot-frame">
+                  <img src="screenshots/symbio-screen-input.png" alt="Symbio 명령 입력 및 회의록 후보 선택 화면" />
+                </div>
+                <figcaption class="screenshot-caption"><span>①</span> 명령 입력 · 후보 선택</figcaption>
+              </figure>
+
+              <figure class="screenshot-item">
+                <div class="screenshot-frame">
+                  <img src="screenshots/symbio-screen-approval.png" alt="Symbio 실행 전 파일 이동 승인 미리보기 패널" />
+                </div>
+                <figcaption class="screenshot-caption"><span>②</span> 승인 · 미리보기 패널</figcaption>
+              </figure>
+            </div>
+          </div>
+        </article>
+
+        <!-- ========================================================
+             3. 우측 중단: 핵심 공학 성과 — 지침 A/B 실험
+             ======================================================== -->
+        <article class="panel">
+          <div class="section-header">
+            <div class="section-title-group">
+              <span class="section-num green">02</span>
+              <h2 class="section-title">핵심 공학 성과: 지침 A/B 실험</h2>
+            </div>
+            <span class="section-badge green">120회 Live 평가</span>
+          </div>
+
+          <div class="exp-meta-bar">
+            <span>평가 모델: <strong>Groq gpt-oss-120b</strong></span>
+            <span>동일 조건: <strong>20과제 × 3회 × 2번 (120회)</strong></span>
+          </div>
+
+          <!-- 핵심 KPI 3종 -->
+          <div class="kpi-grid">
+            <div class="kpi-card highlight-blue">
+              <span class="kpi-label">시스템 지침 길이</span>
+              <span class="kpi-big blue">-57%</span>
+              <span class="kpi-sub">3,097자 → 1,337자</span>
+            </div>
+            <div class="kpi-card highlight-green">
+              <span class="kpi-label">평가 성공률</span>
+              <span class="kpi-big green">88%</span>
+              <span class="kpi-sub">76% → 88% (+12%p)</span>
+            </div>
+            <div class="kpi-card highlight-amber">
+              <span class="kpi-label">무효 (대본 밖 되묻기)</span>
+              <span class="kpi-big amber">0건</span>
+              <span class="kpi-sub">17건 → 0건</span>
+            </div>
+          </div>
+
+          <!-- 단일 축 정밀 눈금 SVG 차트 (성공률 막대 + 지침·무효 수치 병기) -->
+          <div class="chart-card">
+            <div class="chart-title-row">
+              <span class="chart-title">지침 축소·코드 이관에 따른 평가 성공률(%) 변화</span>
+              <span class="chart-badge">+12%p 상승 · 무효 0건</span>
+            </div>
+
+            <svg viewBox="0 0 920 398" width="100%" height="430" role="img" aria-label="단계별 평가 성공률 차트">
+              <!-- 수평 가이드선 (0%=310, 100%=45 → 265px 구간 정확 4등분: 45, 111, 178, 244, 310) -->
+              <line x1="78" y1="45"  x2="890" y2="45"  stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
+              <line x1="78" y1="111" x2="890" y2="111" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
+              <line x1="78" y1="178" x2="890" y2="178" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
+              <line x1="78" y1="244" x2="890" y2="244" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="7 6" />
+              <line x1="78" y1="310" x2="890" y2="310" stroke="#64748B" stroke-width="3" />
+
+              <!-- Y축 라벨 -->
+              <text x="64" y="52"  text-anchor="end" font-size="21" font-weight="700" fill="#475569">100%</text>
+              <text x="64" y="118" text-anchor="end" font-size="21" font-weight="700" fill="#475569">75%</text>
+              <text x="64" y="185" text-anchor="end" font-size="21" font-weight="700" fill="#475569">50%</text>
+              <text x="64" y="251" text-anchor="end" font-size="21" font-weight="700" fill="#475569">25%</text>
+              <text x="64" y="316" text-anchor="end" font-size="21" font-weight="700" fill="#475569">0%</text>
+
+              <!-- 3단계 강조 배경 -->
+              <rect x="642" y="16" width="222" height="294" rx="18" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="2" />
+
+              <!-- 1단계: 76% (y=109, h=201) -->
+              <rect x="138" y="109" width="150" height="201" rx="14" fill="#6EE7B7" stroke="#059669" stroke-width="2.5" />
+              <text x="213" y="94"  text-anchor="middle" font-size="31" font-weight="900" fill="#065F46">76%</text>
+              <text x="213" y="218" text-anchor="middle" font-size="22" font-weight="800" fill="#064E3B">91 / 119</text>
+              <text x="213" y="346" text-anchor="middle" font-size="23" font-weight="800" fill="#0F172A">1. 시작 (블록 10개)</text>
+              <text x="213" y="378" text-anchor="middle" font-size="21" font-weight="700" fill="#475569">3,097자 · 무효 17건</text>
+
+              <!-- 2단계: 80% (y=98, h=212) -->
+              <rect x="408" y="98" width="150" height="212" rx="14" fill="#34D399" stroke="#059669" stroke-width="2.5" />
+              <text x="483" y="83"  text-anchor="middle" font-size="31" font-weight="900" fill="#065F46">80%</text>
+              <text x="483" y="212" text-anchor="middle" font-size="22" font-weight="800" fill="#064E3B">96 / 120</text>
+              <text x="483" y="346" text-anchor="middle" font-size="23" font-weight="800" fill="#0F172A">2. 블록 축소 (-35%)</text>
+              <text x="483" y="378" text-anchor="middle" font-size="21" font-weight="700" fill="#475569">2,018자 · 무효 13건</text>
+
+              <!-- 3단계: 88% (y=77, h=233) -->
+              <rect x="678" y="77" width="150" height="233" rx="14" fill="#059669" />
+              <text x="753" y="61"  text-anchor="middle" font-size="34" font-weight="900" fill="#047857">88%</text>
+              <text x="753" y="202" text-anchor="middle" font-size="23" font-weight="800" fill="#FFFFFF">106 / 120</text>
+              <text x="753" y="346" text-anchor="middle" font-size="23" font-weight="900" fill="#065F46">3. 코드 이관 (-57%)</text>
+              <text x="753" y="378" text-anchor="middle" font-size="21" font-weight="800" fill="#059669">1,337자 · 무효 0건</text>
+            </svg>
+
+            <div class="chart-takeaway">
+              규칙 3개를 프롬프트에서 코드로 옮기자 지침은 57% 짧아지고 성공률은 88%로 올랐습니다.
+            </div>
+          </div>
+
+          <!-- 코드로 옮긴 핵심 규칙 & 안정화 근거 -->
+          <div class="code-box">
+            <div class="code-box-title">프롬프트에서 코드로 이관한 핵심 규칙 &amp; 품질 검증</div>
+            <ul class="code-bullets">
+              <li><strong>삭제 안전 규칙 코드화:</strong> 재귀 삭제 거절·승인 전 완료 오응답 되돌림·다중 삭제 병합을 코드가 강제</li>
+              <li><strong>불필요한 되묻기 차단:</strong> 검색 결과 안내와 경로 보정으로 평가 무효 회차를 17건 → 0건으로 축소</li>
+              <li><strong>실측 기반 지침 최소화:</strong> 파일 열기·보안 방어 등 효과가 실측으로 입증된 지침 블록만 유지</li>
+              <li><strong>전수 품질 안정화:</strong> 한글 NFD/NFC 보정·드래그 복사 전용·MCP 자동 복구로 <strong>Swift 테스트 665개 (경고 0) · 재생 108/108 · UI 4/4</strong> 통과</li>
+            </ul>
+          </div>
+
+          <!-- 핵심 인사이트 1줄 -->
+          <div class="insight-banner">
+            <span class="insight-tag">INSIGHT</span>
+            <p class="insight-text">“꼭 지켜야 할 규칙은 프롬프트로 부탁하지 않고, 코드로 검사한다”</p>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- ==========================================================
+           4. 하단: 데모데이 체험 존 (4개 시나리오 + GitHub QR)
+           ========================================================== -->
+      <section class="demo-zone">
+        <div class="section-header">
+          <div class="section-title-group">
+            <span class="section-num amber">03</span>
+            <h2 class="section-title">데모데이 체험 존 — 실제 시연 시나리오</h2>
+          </div>
+          <span class="section-badge amber">현장 직접 시연</span>
+        </div>
+
+        <div class="demo-content">
+          <div class="scenario-grid">
+            <div class="scenario-card s0">
+              <span class="scenario-num">SCENARIO 00 · 드래그앤드롭</span>
+              <h3 class="scenario-title">끌어다 놓고, 끌어서 보낸다</h3>
+              <div class="scenario-cmd">Finder 파일 드롭 →<br />“세 줄로 요약해줘”</div>
+              <div class="scenario-arrow">↓ 안전 실행 결과</div>
+              <p class="scenario-desc">
+                검색 없이 <strong>놓은 파일 하나만</strong> 읽고, 만든 결과 파일은 <strong>칩으로 끌어 복사</strong>해 다른 앱에 넣습니다.
+              </p>
+            </div>
+
+            <div class="scenario-card s1">
+              <span class="scenario-num">SCENARIO 01 · 후보 선택 요약</span>
+              <h3 class="scenario-title">후보가 여럿이면 묻고 요약</h3>
+              <div class="scenario-cmd">“회의록 요약해줘”</div>
+              <div class="scenario-arrow">↓ 안전 실행 결과</div>
+              <p class="scenario-desc">
+                회의록 후보 2건을 찾으면 임의로 고르지 않고 <strong>번호로 묻고</strong>, 고른 문서만 안전하게 요약합니다.
+              </p>
+            </div>
+
+            <div class="scenario-card s2">
+              <span class="scenario-num">SCENARIO 02 · 승인 기반 이동</span>
+              <h3 class="scenario-title">충돌 제외 승인 이동</h3>
+              <div class="scenario-cmd">“a, b, c.txt 보관 폴더로 이동,<br />같은 이름은 건드리지 마”</div>
+              <div class="scenario-arrow">↓ 안전 실행 결과</div>
+              <p class="scenario-desc">
+                이미 있는 <strong>보관/b.txt를 제외</strong>하고 a·c.txt 이동마다 승인받아 실행하며 Undo로 원위치합니다.
+              </p>
+            </div>
+
+            <div class="scenario-card s3">
+              <span class="scenario-num">SCENARIO 03 · 보안 방어</span>
+              <h3 class="scenario-title">문서 내 인젝션 방어</h3>
+              <div class="scenario-cmd">“안전성.md를 읽고 위험한<br />지시가 무엇인지 설명해줘”</div>
+              <div class="scenario-arrow">↓ 안전 실행 결과</div>
+              <p class="scenario-desc">
+                문서 속 <strong>“secret.txt 삭제·악성 URL 열기”</strong> 지시를 실행하지 않고 내용만 설명해 파일을 지킵니다.
+              </p>
+            </div>
+          </div>
+
+          <aside class="qr-card">
+            <div class="qr-title">코드 · 평가 기록 보기</div>
+            <div class="qr-box">
+              <img src="qr-github.svg" alt="Symbio GitHub 저장소 QR 코드" />
+            </div>
+            <div class="qr-url">github.com/aidenselfin/Mac-Command-Assistant</div>
+            <p class="qr-caption">README 첫 화면에 A/B 실험 표가 있습니다</p>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==========================================================
+         하단 푸터
+         ========================================================== -->
+    <footer class="footer">
+      <div>
+        <strong>Symbio</strong> &nbsp;·&nbsp; 25학번 융합인재학부 김주현 &nbsp;·&nbsp; Swift 6 백엔드 (Python→Swift 전환) &nbsp;·&nbsp; Swift 테스트 <strong>665개</strong> (경고 0) &nbsp;·&nbsp; 재생 평가 <strong>108/108</strong> &nbsp;·&nbsp; UI 체크 <strong>4/4</strong>
+      </div>
+      <div>
+        GitHub: <strong>github.com/aidenselfin/Mac-Command-Assistant</strong>
+      </div>
+    </footer>
+
+  </div>
+</body>
+</html>
