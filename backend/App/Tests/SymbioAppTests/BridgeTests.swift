@@ -164,6 +164,10 @@ func malformedCommandsDoNotReachTheWorker(_ payload: JSON?) {
     #expect(offered(completed("저장했어요", changed: files)) == [])
     #expect(offered(completed("찾았어요", found: [files[0]]), "회의록 요약해줘") == [])
     #expect(offered(completed("찾았어요", found: [files[0]]), "회의록 줘") == json(files[0..<1]))
+    // Duplicates are collapsed and symlinks are never offered as drag chips.
+    let link = folder.appendingPathComponent("link.md").path
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: files[0])
+    #expect(offered(completed("저장했어요", changed: [files[0], files[0], link])) == json(files[0..<1]))
 }
 
 @Test func staleAppNoticeComparesTheBuiltTreeWithTheCheckout() throws {

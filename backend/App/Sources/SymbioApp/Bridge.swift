@@ -79,9 +79,11 @@ public func quickList(_ sort: String, roots: [URL]) throws -> (String, [String])
 
 /// Drag-chip files: what the command made or edited, else the found file if it was asked for.
 public func offerPaths(_ changed: [String], _ found: [String], wantsFile: Bool) -> [String] {
+    var seen: Set<String> = []
     let paths = (changed.isEmpty ? (wantsFile ? found : []) : changed).filter { path in
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
+        guard !path.isEmpty, seen.insert(path).inserted else { return false }
+        var info = stat()
+        return lstat(path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
     }
     return paths.count <= offerLimit ? paths : []
 }

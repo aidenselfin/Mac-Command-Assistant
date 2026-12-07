@@ -1,7 +1,11 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-final class Draft: ObservableObject { @Published var text = "" }
+final class Draft: ObservableObject {
+    @Published var text = ""
+    @Published var dropTargeted = false
+}
 
 @main
 struct FinderChatPreviewApp: App {
@@ -73,11 +77,36 @@ private struct ChatPanel: View {
                 .textSelection(.enabled)
                 .onChange(of: backend.messages.count) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
                 .onChange(of: backend.approval?.approval_id) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
+                .onChange(of: backend.dragFiles.count) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
             }
             Divider()
             composer
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .overlay {
+            if draft.dropTargeted {
+                let canAccept = backend.idle || (!backend.online && backend.state != "STOPPED")
+                let tint: Color = canAccept ? .accentColor : .orange
+                let label = canAccept
+                    ? "여기에 파일을 놓아 첨부하세요"
+                    : (backend.state == "STOPPED" ? "연결을 다시 시작한 뒤 첨부하세요" : "작업이 끝난 뒤에 첨부할 수 있어요")
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(tint.opacity(0.08))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(tint, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        }
+                        .padding(8)
+                    Label(label, systemImage: canAccept ? "arrow.down.doc.fill" : "clock")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .allowsHitTesting(false)
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -90,11 +119,25 @@ private struct ChatPanel: View {
             }
         }
         .task { backend.start(); voice.install() }
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            guard backend.idle, providers.count == 1 else { return false }
-            _ = providers[0].loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                Task { @MainActor in _ = backend.send("attach", fields: ["path": url.path]) }
+        .onDrop(of: [.fileURL], isTargeted: $draft.dropTargeted) { providers in
+            guard !providers.isEmpty else { return false }
+            if providers.count > 1 {
+                backend.append("error", "파일은 한 번에 하나씩만 첨부할 수 있어요.")
+                return false
+            }
+            let provider = providers[0]
+            guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else {
+                backend.append("error", "파일만 첨부할 수 있어요. Finder에서 파일 하나를 끌어다 놓아 주세요.")
+                return false
+            }
+            extractDroppedFilePath(from: provider) { path in
+                Task { @MainActor in
+                    guard let path, !path.isEmpty else {
+                        backend.append("error", "파일 경로를 읽지 못했습니다. Finder에서 파일 하나를 끌어다 놓아 주세요.")
+                        return
+                    }
+                    backend.attachFile(path)
+                }
             }
             return true
         }
@@ -152,6 +195,7 @@ private struct ChatPanel: View {
         case "move": return ("파일 이동 승인", "arrow.right.circle", "승인하고 이동")
         case "copy": return ("파일 복사 승인", "doc.on.doc", "승인하고 복사")
         case "mkdir": return ("폴더 생성 승인", "folder.badge.plus", "승인하고 생성")
+        case "convert": return ("파일 변환 승인", "arrow.triangle.2.circlepath", "승인하고 변환")
         default: return ("파일 변경 승인", "doc.badge.plus", "승인하고 실행")
         }
     }
@@ -200,27 +244,55 @@ private struct ChatPanel: View {
 
     /// A chip the user drags into any app (Cursor, Slack, Finder …) to drop the found file there.
     private func dragChip(_ file: URL) -> some View {
-        HStack(spacing: 8) {
+        let duplicateName = backend.dragFiles.filter { $0.lastPathComponent == file.lastPathComponent }.count > 1
+        let title = duplicateName
+            ? "\(file.deletingLastPathComponent().lastPathComponent)/\(file.lastPathComponent)"
+            : file.lastPathComponent
+        return HStack(spacing: 8) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable().frame(width: 20, height: 20)
-            Text(file.lastPathComponent).font(.callout).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.callout).lineLimit(1).truncationMode(.middle)
+                Text("끌어서 다른 앱에 놓기").font(.caption2).foregroundStyle(.secondary)
+            }
             Spacer(minLength: 0)
             Image(systemName: "arrow.up.forward.app").foregroundStyle(.secondary)
+            Button { backend.removeDragFile(file) } label: {
+                Image(systemName: "xmark").font(.caption).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help("칩 닫기")
         }
         .padding(10).background(Color.purple.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
-        .onDrag { NSItemProvider(contentsOf: file) ?? NSItemProvider() }
-        .help("끌어서 원하는 곳에 놓으세요")
+        .onDrag {
+            var info = stat()
+            guard lstat(file.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+                Task { @MainActor in
+                    backend.removeDragFile(file)
+                    backend.append("error", "파일을 찾을 수 없어 칩을 닫았습니다: \(file.lastPathComponent)")
+                }
+                return NSItemProvider()
+            }
+            let provider = NSItemProvider(object: file as NSURL)
+            provider.suggestedName = file.lastPathComponent
+            return provider
+        }
+        .help("\(file.path)\n끌어서 Finder·메일·슬랙 등에 놓으세요")
     }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let path = backend.attachment {
-                HStack {
-                    Label(URL(fileURLWithPath: path).lastPathComponent, systemImage: "paperclip")
-                        .font(.caption).lineLimit(2).help(path)
+                let url = URL(fileURLWithPath: path)
+                HStack(spacing: 6) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 16, height: 16)
+                    Text(url.lastPathComponent).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button { _ = backend.send("detach") } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless).disabled(!backend.idle)
+                    Button { _ = backend.send("detach") } label: { Image(systemName: "xmark").font(.caption2) }
+                        .buttonStyle(.borderless).disabled(!backend.idle).help("첨부 해제")
                 }
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .help(path)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 Button(action: attach) { Image(systemName: "paperclip") }
@@ -249,9 +321,34 @@ private struct ChatPanel: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
+        if let first = backend.folders.first {
+            panel.directoryURL = URL(fileURLWithPath: first, isDirectory: true)
+        }
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            _ = backend.send("attach", fields: ["path": url.path])
+            let path = ((url as NSURL).filePathURL ?? url).standardizedFileURL.path
+            Task { @MainActor in backend.attachFile(path) }
         }
+    }
+}
+
+/// Extracts a regular file path from a dropped NSItemProvider, handling Finder's Data/file-reference URLs.
+private func extractDroppedFilePath(from provider: NSItemProvider, completion: @escaping @Sendable (String?) -> Void) {
+    provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+        let parsed: URL? = switch item {
+        case let data as Data:
+            URL(dataRepresentation: data, relativeTo: nil)
+                ?? String(data: data, encoding: .utf8).flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        case let url as URL: url
+        case let nsurl as NSURL: nsurl as URL
+        case let text as String:
+            URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? URL(fileURLWithPath: text)
+        default: nil
+        }
+        guard let url = parsed, url.isFileURL else {
+            completion(nil)
+            return
+        }
+        completion(((url as NSURL).filePathURL ?? url).standardizedFileURL.path)
     }
 }

@@ -85,6 +85,7 @@ final class Backend: ObservableObject {
         case "move": "파일 이동"
         case "copy": "파일 복사"
         case "mkdir": "폴더 생성"
+        case "convert": "파일 변환"
         default: "파일 변경"
         }
     }
@@ -249,12 +250,43 @@ final class Backend: ObservableObject {
 
     /// A regular file inside an allowed folder, not reached through a symlink; anything else is never offered.
     private func offerable(_ path: String) -> URL? {
+        guard !path.isEmpty, path.hasPrefix("/") else { return nil }
         let url = URL(fileURLWithPath: path).standardizedFileURL
-        guard url == url.resolvingSymlinksInPath(),
-              folders.contains(where: { url.path.hasPrefix($0 + "/") }),
-              (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeRegular
-        else { return nil }
-        return url
+        var linkInfo = stat()
+        guard lstat(url.path, &linkInfo) == 0, (linkInfo.st_mode & S_IFMT) == S_IFREG else { return nil }
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+        // String comparison matches Unicode NFC/NFD canonically while still rejecting symlinks.
+        guard url.path == resolved.path else { return nil }
+        let allowed = folders.contains { raw in
+            let root = URL(fileURLWithPath: raw).resolvingSymlinksInPath().standardizedFileURL.path
+            let prefix = root == "/" ? "/" : (root.hasSuffix("/") ? root : root + "/")
+            return resolved.path.hasPrefix(prefix)
+        }
+        guard allowed else { return nil }
+        return resolved
+    }
+
+    func removeDragFile(_ file: URL) {
+        let target = file.standardizedFileURL.path
+        dragFiles.removeAll { $0.standardizedFileURL.path == target }
+        if !dragFiles.isEmpty, FileBox.shared.shownFiles != nil { FileBox.shared.show(dragFiles) }
+    }
+
+    /// Attach a file dropped or picked by the user; wakes a sleeping backend automatically.
+    func attachFile(_ path: String) {
+        if !online {
+            if state == "STOPPED" {
+                append("error", "연결이 종료되어 파일을 첨부할 수 없어요. 메뉴에서 연결을 다시 시작해 주세요.")
+                return
+            }
+            wake { [weak self] in self?.attachFile(path) }
+            return
+        }
+        guard idle else {
+            append("error", "작업이 끝난 뒤에 파일을 놓아 주세요.")
+            return
+        }
+        _ = send("attach", fields: ["path": path])
     }
 
     func append(_ role: String, _ text: String) {
@@ -320,6 +352,10 @@ final class Backend: ObservableObject {
 
     /// ⌘⇧R·⌘⇧L: the backend lists files itself; they come back as floating drag chips on the right.
     func quickList(_ sort: String, _ label: String) {
+        if !online, state != "STOPPED" {
+            wake { [weak self] in self?.quickList(sort, label) }
+            return
+        }
         guard online, state == "IDLE", !pending, send("quick_list", fields: ["sort": sort]) else { return }
         pending = true
         dragFiles = []
