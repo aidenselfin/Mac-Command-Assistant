@@ -308,7 +308,7 @@ public final class DeletionJournal: SubJournal, @unchecked Sendable {  // immuta
         } catch let error where error is ToolError || error is POSIXError || error is UndoJournalError {
             if !started {
                 // No file was touched: mark the batch inactive so it does not hijack the next Undo.
-                try? journal.connect {
+                _ = try? journal.connect {
                     try $0.execute("UPDATE delete_batches SET status='undone' WHERE batch_id=?", [.text(batch)])
                 }
             }

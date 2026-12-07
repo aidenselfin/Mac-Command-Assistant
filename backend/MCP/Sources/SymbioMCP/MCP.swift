@@ -143,23 +143,21 @@ actor StdioSession: MCPSession {
     private func startReading() {
         // MCP stdio frames JSON-RPC messages strictly by LF ('\n'); Foundation's bytes.lines splits
         // on U+2028/U+2029/U+0085 too, which corrupts file contents containing those characters.
-        let fd = output.fileDescriptor
-        reader = Task.detached { [weak self] in
-            var buffered = Data()
-            var chunk = [UInt8](repeating: 0, count: 65536)
-            while !Task.isCancelled {
-                let count = Darwin.read(fd, &chunk, chunk.count)
-                if count < 0, errno == EINTR { continue }
-                if count <= 0 { break }
-                buffered.append(contentsOf: chunk[..<count])
-                while let newline = buffered.firstIndex(of: 0x0A) {
-                    var slice = buffered[buffered.startIndex..<newline]
-                    if slice.last == 0x0D { slice = slice.dropLast() }
-                    let line = String(decoding: slice, as: UTF8.self)
-                    buffered = Data(buffered[(newline + 1)...])
-                    await self?.receive(line)
+        // Read raw bytes via FileHandle.AsyncBytes so we never block Swift's cooperative thread pool.
+        reader = Task { [weak self, output] in
+            var buffered: [UInt8] = []
+            do {
+                for try await byte in output.bytes {
+                    if byte == 0x0A {
+                        if buffered.last == 0x0D { buffered.removeLast() }
+                        let line = String(decoding: buffered, as: UTF8.self)
+                        buffered.removeAll(keepingCapacity: true)
+                        await self?.receive(line)
+                    } else {
+                        buffered.append(byte)
+                    }
                 }
-            }
+            } catch {}
             if !buffered.isEmpty {
                 let line = String(decoding: buffered, as: UTF8.self)
                 await self?.receive(line)

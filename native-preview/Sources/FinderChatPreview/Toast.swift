@@ -70,6 +70,8 @@ private extension NSBezierPath {
 /// A chip background that opens the chat window when clicked.
 private final class ClickableEffectView: NSVisualEffectView {
     var onClick: (() -> Void)?
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) != nil ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { onClick?() }
 }
 
