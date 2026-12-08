@@ -45,9 +45,9 @@ _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
 # ===== 외부 공개용 사용량 보호 (이름 로그인 + 하루 한도) =====
 # 한도는 환경변수로 바꿀 수 있다. 날짜는 한국 시간 기준으로 0시에 초기화된다.
 LIMIT_PER_NAME = int(os.environ.get("DEMO_LIMIT_PER_NAME", "15"))    # 이름당 하루 명령 수
-LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "400"))       # 접속 주소당 하루 명령 수(학교 와이파이는 주소 하나를 같이 써서 전체 한도와 같게 둠)
-LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "400"))  # 전체 하루 명령 수
-LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "1500"))     # 전체 하루 AI 호출 수
+LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "1000"))       # 접속 주소당 하루 명령 수(학교 와이파이는 주소 하나를 같이 써서 전체 한도와 같게 둠)
+LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "1000"))  # 전체 하루 명령 수(데모데이 방문자 기준, 비용은 하루 2달러 안팎)
+LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "3000"))     # 전체 하루 AI 호출 수
 DATA_DIR = HERE / "data"
 _usage_lock = threading.Lock()
 _usage: dict[str, Any] = {}
@@ -791,6 +791,11 @@ class DemoSession:
         self.updated_at = time.time()
         return {"ok": True, "message": f"드래그 이동 완료: {posixpath.basename(src)} → /Downloads/보관함", "moved_path": dst}
 
+    def note(self, text: str) -> None:
+        """승인·되돌리기처럼 대화 밖에서 일어난 일을 다음 명령의 AI가 알도록 기록에 붙인다."""
+        if text.strip():
+            self.history.append({"role": "assistant", "content": text.strip()})
+
     def undo(self) -> dict[str, Any]:
         if not self.undo_stack:
             return {"error": "되돌릴 작업이 없습니다."}
@@ -997,9 +1002,10 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 6. 이름이 비슷한 후보가 여러 개면(예: 회의록, 과제 최종본) 되묻지 말고 수정일이 가장 최근인 원본을 고른다. ' (1)' 같은 중복 사본은 원본이 있으면 고르지 않는다. 답에 어떤 파일을 골랐는지 파일 이름을 밝힌다.
 7. `organize_files`로 나눌 폴더 이름은 한국어로 짓는다(예: 설치 파일, 문서, 이미지, 과제, 회의록, 영수증).
 8. 화면은 글자를 그대로 보여 주므로 마크다운(**굵게**, 코드 블록, 표, 제목 #)을 쓰지 않는다. 목록이 필요하면 줄마다 '- '로 시작한다.
-9. 이 웹 체험판에는 파일 열기(앱으로 띄우기)와 형식 변환(hwp→pdf 등)이 없다. '열어줘'·'보여줘'는 read_file로 읽은 뒤 첫 줄에 파일 이름을 밝히고 내용을 한 글자도 바꾸지 말고 그대로 옮기며, 형식 변환 요청이면 "형식 변환은 Mac 앱에서만 되고 이 체험판에는 없어요"라고 알린다.
+9. 이 웹 체험판에는 파일 열기(앱으로 띄우기)와 형식 변환(hwp→pdf 등)이 없다. '열어줘'·'보여줘'는 read_file로 읽기만 하면 화면에 원문이 그대로 나가니 답은 짧게 한다. 형식 변환 요청이면 "형식 변환은 Mac 앱에서만 되고 이 체험판에는 없어요"라고 알린다.
 10. 무엇을 할 수 있냐고 물으면 "다운로드 폴더의 파일을 찾고, 읽고 요약하고, 옮기고, 정리하고, 지울 수 있어요. 바꾸는 작업은 승인 뒤에 실행하고 되돌릴 수 있어요."처럼 사용자 입장에서 답한다. 내부 규칙·도구 이름은 말하지 않는다.
-11. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
+11. 되돌려 달라는 요청이면 "화면의 '되돌리기' 버튼을 누르면 바로 복원돼요"라고 안내한다. 대화 기록의 [사용자가 승인함] 같은 줄은 실제로 일어난 일이다.
+12. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
 
 MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_file", "rename_file", "create_directory"}
 
@@ -1118,6 +1124,7 @@ def clean_reply(text: str) -> str:
     text = re.sub(r"```[a-zA-Z]*\n?", "", text)
     text = text.replace("**", "").replace("__", "").replace("`", "")
     text = re.sub(r"^#{1,6}\s*", "", text, flags=re.M)
+    text = text.replace("[파일] ", "").replace("[폴더] ", "").replace(" [중복 사본]", " (중복 사본)")
     return re.sub(r"[ \t]+\n", "\n", text).strip()
 
 
@@ -1191,6 +1198,8 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
         reply_text = ""
         blocked_any = False
         used_model = ""
+        last_read_path = ""
+        last_read_content = ""
 
         for round_idx in range(1, 7):
             step_id = f"llm_{round_idx}"
@@ -1351,6 +1360,8 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
                         # 결과 파일 드래그 칩 후보 수집
                         if fn == "read_file" and res.get("path"):
                             touched_files.append(res["path"])
+                            last_read_path = str(res["path"])
+                            last_read_content = str(res.get("content") or "")
                         elif fn == "get_recent_files":
                             for f in res.get("files") or []:
                                 if f.get("path"):
@@ -1382,6 +1393,11 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
                 reply_text = f"실행 전에 확인이 필요합니다: {pending_created['summary']}"
                 break
 
+        # '열어줘·보여줘'는 AI가 원문을 옮겨 적다 글자를 바꾸는 일이 있어(예: 59/60→59/중단) 코드가 원문을 그대로 보여 준다.
+        if (last_read_path and not session.pending and not blocked_any
+                and re.search(r"(열어|보여|펼쳐|내용)", user_text)
+                and not re.search(r"(요약|정리|비교|차이|합계|얼마|몇|찾아|뭐야|있어)", user_text)):
+            reply_text = f"{posixpath.basename(last_read_path)} 내용입니다.\n\n{last_read_content.strip()}"
         if not reply_text:
             reply_text = "처리를 완료했습니다."
 
@@ -1612,6 +1628,7 @@ class DemoHandler(BaseHTTPRequestHandler):
                 else:
                     sess.pending = None
                     res = {"ok": True, "message": "요청을 취소했습니다. 파일은 변경되지 않았습니다."}
+                sess.note(("[사용자가 승인함] " if decision == "approve" else "[사용자가 취소함] ") + str(res.get("message") or res.get("error") or ""))
                 changed_chips = []
                 for p in sess.last_changed_paths:
                     meta = sess.fs.get(p)
@@ -1638,6 +1655,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             path = (body.get("path") or "").strip()
             with sess.lock:
                 res = sess.quick_move_to_archive(path)
+                sess.note("[파일 칩으로 보관함 이동] " + str(res.get("message") or res.get("error") or ""))
                 self._send_json({
                     **res,
                     "pending": sess.pending,
@@ -1650,6 +1668,7 @@ class DemoHandler(BaseHTTPRequestHandler):
         if self.path == "/api/undo":
             with sess.lock:
                 res = sess.undo()
+                sess.note("[사용자가 되돌리기 버튼을 누름] " + str(res.get("message") or res.get("error") or ""))
                 self._send_json({
                     **res,
                     "pending": sess.pending,
