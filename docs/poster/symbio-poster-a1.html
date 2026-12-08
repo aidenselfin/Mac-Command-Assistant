@@ -179,7 +179,7 @@
        ============================================================ */
     .hero-scene-grid {
       display: grid;
-      grid-template-columns: 1215px 1fr;
+      grid-template-columns: 1125px 1fr;
       gap: 30px;
       align-items: stretch;
     }
@@ -189,7 +189,7 @@
       position: relative;
       width: 1500px;
       height: 940px;
-      zoom: 0.81;
+      zoom: 0.75;
       border-radius: 16px;
       border: 1.5px solid #CBD5E1;
       background: linear-gradient(155deg, #273447 0%, #1C2533 55%, #161D29 100%);
@@ -769,7 +769,7 @@
     /* 실제 스크린샷 프레임 (1128x1584 비율 = 507 x 712px) */
     .shot-frame {
       width: 100%;
-      height: 700px;
+      height: 565px;
       background: #FFFFFF;
       border: 2px solid #CBD5E1;
       border-radius: 16px;
@@ -1090,6 +1090,23 @@
     /* ============================================================
        기술 구조: 메시지 하나가 실행되기까지
        ============================================================ */
+    .abstract {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 34px;
+      padding: 16px 30px;
+    }
+    .abs-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-left: 18px;
+      border-left: 3.5px solid var(--navy);
+    }
+    .abs-label { font-size: 23px; font-weight: 900; color: var(--ink); }
+    .abs-col p { font-size: 21px; font-weight: 500; color: var(--ink-2); line-height: 1.45; }
+    .abs-col b { color: var(--ink); font-weight: 800; }
+
     .pipe {
       display: grid;
       grid-template-columns: 1fr 34px 1fr 34px 1fr 34px 1.1fr 34px 1fr 34px 1fr;
@@ -1518,10 +1535,26 @@
 
     <main class="main">
 
+      <!-- 0. 개요 (학회 포스터 초록) -->
+      <section class="section abstract">
+        <div class="abs-col">
+          <span class="abs-label">배경</span>
+          <p>파일 하나를 보내거나 정리하려면 하던 일을 멈추고 Finder에서 폴더를 뒤져야 한다. LLM 에이전트에 파일 권한을 주면 잘못된 삭제·이동과 문서 속 악성 지시가 위험해진다.</p>
+        </div>
+        <div class="abs-col">
+          <span class="abs-label">방법</span>
+          <p>음성·글 명령을 LLM이 <b>정해진 도구 호출로만</b> 바꾸고, 지켜야 할 규칙은 <b>코드가 다시 검사</b>한다. 결과 파일은 화면 구석 칩으로 띄워 다른 앱에 바로 끌어 넣는다.</p>
+        </div>
+        <div class="abs-col">
+          <span class="abs-label">결과</span>
+          <p>Swift 네이티브 macOS 앱으로 구현. 규칙을 지침에서 코드로 옮겨 평가 성공률 <b>76% → 88%</b>(조건별 120회), 간단한 명령은 <b>2초 안팎</b>에 처리한다.</p>
+        </div>
+      </section>
+
       <!-- 1. 실제 Symbio 화면 4장 -->
       <section class="section">
         <div class="section-head">
-          <h2 class="section-title">Symbio 실제 화면</h2>
+          <h2 class="section-title">구현 — Symbio 실제 화면</h2>
           <span class="section-note">왼쪽 2장 실제 앱 캡처 · 오른쪽 2장 같은 화면 구성</span>
         </div>
 
@@ -1626,7 +1659,7 @@
       <!-- 2. 창을 열지 않고: 카카오톡을 쓰다가 Symbio 칩을 끌어 첨부 -->
       <section class="section">
         <div class="section-head">
-          <h2 class="section-title">활용 장면 — 다른 앱에서 음성 명령과 파일 칩 드래그</h2>
+          <h2 class="section-title">활용 — 다른 앱에서 음성 명령과 파일 칩 드래그</h2>
           <span class="section-note">Symbio 창과 Finder를 열지 않고 백그라운드에서 처리</span>
         </div>
 
@@ -1654,7 +1687,7 @@
                   <div class="kt-row active">
                     <div class="kt-avatar">팀</div>
                     <div class="kt-row-text">
-                      <strong>데모데이 팀 채팅방</strong>
+                      <strong>프로젝트 팀 채팅방</strong>
                       <span>자료 보내줄 수 있어?</span>
                     </div>
                   </div>
@@ -1682,7 +1715,7 @@
                     <div class="kt-room-info">
                       <div class="kt-room-badge">팀</div>
                       <div>
-                        <span class="kt-room-name">데모데이 팀 채팅방</span>
+                        <span class="kt-room-name">프로젝트 팀 채팅방</span>
                         <span class="kt-room-count">4</span>
                       </div>
                     </div>
@@ -1828,7 +1861,7 @@
       <!-- 3. 기술 구조: 메시지 하나가 실행되기까지 -->
       <section class="section tech">
         <div class="section-head">
-          <h2 class="section-title">시스템 구조와 처리 과정</h2>
+          <h2 class="section-title">방법 — 시스템 구조와 처리 과정</h2>
           <span class="section-note">Swift 6 · 14개 모듈 · 자동 테스트 675개 · 외부 패키지 0 · Groq gpt-oss-120b</span>
         </div>
 
@@ -1904,7 +1937,7 @@
       <section class="bottom-grid">
         <article class="section">
           <div class="section-head">
-            <h2 class="section-title">지침 A/B 실험</h2>
+            <h2 class="section-title">평가 — 지침 A/B 실험</h2>
             <span class="section-note">조건별 120회 · 무효 17 → 0건</span>
           </div>
           <div class="chart-box">
@@ -1944,7 +1977,7 @@
 
         <article class="section">
           <div class="section-head">
-            <h2 class="section-title">응답 속도</h2>
+            <h2 class="section-title">평가 — 응답 속도</h2>
             <span class="section-note">실제 모델 · 승인 대기 제외 · 중앙값</span>
           </div>
           <div class="speed">
@@ -1959,7 +1992,7 @@
 
         <article class="section limits">
           <div class="section-head">
-            <h2 class="section-title">한계와 향후 과제</h2>
+            <h2 class="section-title">결론 — 한계와 향후 과제</h2>
           </div>
           <div class="lim-grid">
             <div class="lim-list">
