@@ -1907,14 +1907,6 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
       document.getElementById("demoLogin").style.display = "none";
     } catch (_) { err.textContent = "서버에 연결할 수 없어요."; }
   });
-  (async () => {
-    try {
-      const res = await fetch("/api/me", { headers: { "X-Demo-Token": demoToken() } });
-      const me = await res.json();
-      document.getElementById("demoLimit").textContent = String(me.limit || 15);
-      if (!me.name) showLogin();
-    } catch (_) { showLogin(); }
-  })();
 </script>
 </body>
 </html>

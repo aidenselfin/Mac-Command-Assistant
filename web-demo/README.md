@@ -1,7 +1,7 @@
 # Symbio 웹 체험판 (web-demo)
 
 수업 시간 시연용 웹 데모. 브라우저에서 Symbio 명령을 입력해 보는 사이트이며, 파일 시스템은 서버 메모리 안의 **가상 ~/Downloads**다(실제 파일을 읽거나 쓰지 않는다).
-표준 라이브러리만 쓰는 Python 3 서버(`server.py`) + 정적 페이지(`index.html`). 로그인은 없다.
+표준 라이브러리만 쓰는 Python 3 서버(`server.py`) + 정적 페이지(`index.html`). 로그인은 없다. 외부 공개용으로 하루 한도(전체 명령 400회·AI 호출 1,500회, 한국 시간 0시 초기화)만 둔다.
 
 ## 실행
 ```
@@ -18,3 +18,6 @@ python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
 
 ## 사용량 제한
 동시 LLM 호출 3(`--max-concurrent`, 최대 10), 세션당 1초 연타 방지, 명령 200자 제한.
+
+## 외부 서버 공개
+`CLOUDFLARED=<경로> nohup setsid ./run-public.sh &` — 공개 포트 8790에서 서버를 띄우고, HTTPS 임시 터널 주소를 `data/public_url.txt`에 적는다. IP 주소로 들어오면 그 HTTPS 주소로 넘긴다(음성 입력은 HTTPS에서만 동작). 둘 다 꺼지면 다시 띄운다.

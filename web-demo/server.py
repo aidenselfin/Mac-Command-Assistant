@@ -44,7 +44,7 @@ _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
 # ===== 외부 공개용 사용량 보호 (이름 로그인 + 하루 한도) =====
 # 한도는 환경변수로 바꿀 수 있다. 날짜는 한국 시간 기준으로 0시에 초기화된다.
 LIMIT_PER_NAME = int(os.environ.get("DEMO_LIMIT_PER_NAME", "15"))    # 이름당 하루 명령 수
-LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "40"))        # 접속 주소당 하루 명령 수
+LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "400"))       # 접속 주소당 하루 명령 수(학교 와이파이는 주소 하나를 같이 써서 전체 한도와 같게 둠)
 LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "400"))  # 전체 하루 명령 수
 LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "1500"))     # 전체 하루 AI 호출 수
 DATA_DIR = HERE / "data"
@@ -109,18 +109,19 @@ def name_for(token: str) -> str | None:
     return _tokens.get((token or "").strip())
 
 
-def take_command_quota(name: str, ip: str) -> str | None:
+def take_command_quota(name: str | None, ip: str) -> str | None:
     """명령 1건을 쓸 수 있으면 None, 한도를 넘으면 안내 문구."""
     with _usage_lock:
         b = _day_bucket()
         if b["cmds"] >= LIMIT_GLOBAL_CMDS or b["llm"] >= LIMIT_GLOBAL_LLM:
             return "오늘 체험 한도가 모두 찼어요. 내일 다시 써 주세요."
-        if b["names"].get(name, 0) >= LIMIT_PER_NAME:
+        if name and b["names"].get(name, 0) >= LIMIT_PER_NAME:
             return f"한 사람당 하루 {LIMIT_PER_NAME}번까지 체험할 수 있어요."
         if b["ips"].get(ip, 0) >= LIMIT_PER_IP:
             return "이 네트워크에서 오늘 쓸 수 있는 횟수를 다 썼어요."
         b["cmds"] += 1
-        b["names"][name] = b["names"].get(name, 0) + 1
+        if name:
+            b["names"][name] = b["names"].get(name, 0) + 1
         b["ips"][ip] = b["ips"].get(ip, 0) + 1
         _usage_save()
         return None
@@ -1413,12 +1414,9 @@ class DemoHandler(BaseHTTPRequestHandler):
         return ip[:64]
 
     def _gate(self) -> str | None:
-        """로그인과 하루 한도를 확인한다. 통과하면 None, 막히면 응답을 보낸 뒤 사유."""
-        name = name_for(self.headers.get("X-Demo-Token", ""))
-        if not name:
-            self._send_json({"error": "이름을 먼저 입력해 주세요.", "login_required": True}, status=401)
-            return "login"
-        reason = take_command_quota(name, self._client_ip())
+        """하루 한도를 확인한다. 통과하면 None, 막히면 응답을 보낸 뒤 사유."""
+        # 이름 로그인 없이 하루 한도(접속 주소별·전체)로만 막는다.
+        reason = take_command_quota(None, self._client_ip())
         if reason:
             self._send_json({"error": reason, "quota": True}, status=429)
             return "quota"
