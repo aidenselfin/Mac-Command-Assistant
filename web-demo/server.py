@@ -1,0 +1,1527 @@
+#!/usr/bin/env python3
+"""Symbio 웹 체험판 서버 (표준 라이브러리 전용, 학교 Qwen 3.8 API 연동).
+
+실행:
+  python3 symbio-demo/server.py
+  python3 symbio-demo/server.py --port 8787 --host 0.0.0.0
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import os
+import posixpath
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from datetime import datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+PROJECT_ROOT = HERE.parent
+DEFAULT_MODEL = "Qwen3.8-Flash-Next-NVFP4"
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = "openai/gpt-oss-120b"
+ALLOWED_ROOT = "/Downloads"
+
+_groq_cooldown_until = 0.0
+_provider_mode = "auto"  # auto (Groq 우선, 실패 시 학교 Qwen 폴백) | groq | qwen
+
+# 동시 접속 안전장치 (수업 시연용: 5~10명 기준)
+MAX_CONCURRENT_LLM = 3
+SESSION_COOLDOWN_SEC = 1.0
+MAX_MESSAGE_CHARS = 200
+_llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
+
+
+def load_qwen_env() -> dict[str, str]:
+    env: dict[str, str] = {}
+    candidates = [
+        HERE / ".env",
+        PROJECT_ROOT / ".env",
+        Path.home() / "voice-action-AI" / ".voice-action" / "config.env",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            for line in candidate.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                env.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    for k in ("SCHOOL_QWEN_BASE_URL", "SCHOOL_QWEN_API_KEY", "SCHOOL_QWEN_MODEL", "GROQ_API_KEY"):
+        if os.environ.get(k):
+            env[k] = os.environ[k]
+    return env
+
+
+def format_size(size_bytes: int) -> str:
+    if size_bytes >= 1024 * 1024:
+        return f"{size_bytes / (1024 * 1024):.1f}MB"
+    if size_bytes >= 1024:
+        return f"{size_bytes / 1024:.1f}KB"
+    return f"{size_bytes}B"
+
+
+def initial_fs() -> dict[str, dict[str, Any]]:
+    """현실적인 지저분한 ~/Downloads 가상 파일시스템."""
+    return {
+        "/Downloads": {
+            "type": "dir",
+            "mtime": "2026-12-02 14:55",
+        },
+        "/Downloads/보관함": {
+            "type": "dir",
+            "mtime": "2026-11-20 11:00",
+        },
+        # --- 쓸데없는 / 임시 / 중복 / 오래된 파일 ---
+        "/Downloads/무제_임시메모.txt": {
+            "type": "file",
+            "mtime": "2026-12-02 14:55",
+            "content": (
+                "asdf 테스트 1234\n"
+                "잠깐 복사해 둔 임시 메모 (지워도 됨)\n"
+            ),
+        },
+        "/Downloads/회의록_12월 (1).txt": {
+            "type": "file",
+            "mtime": "2026-12-01 22:01",
+            "content": (
+                "[12월 1일 사혁신 개선 회의록] (중복 다운로드 사본)\n"
+                "1. 한글 경로 NFD->NFC 정규화 및 자모 보정 병합 (한글 과제 8/18 -> 16/18)\n"
+                "2. 최근 파일 삭제 규칙 모순 해결 (0/6 -> 6/6, 회귀 59/60)\n"
+                "3. GitHub 한 줄 설치 스크립트(setup.sh) 배포 완료\n"
+            ),
+        },
+        "/Downloads/ZoomInstaller_old.dmg": {
+            "type": "file",
+            "mtime": "2026-08-14 09:10",
+            "size_bytes": 88_290_099,
+            "content": "[macOS 디스크 이미지 · 84.2MB]\n2026년 8월에 받은 구버전 Zoom 설치 파일. 이미 설치 완료되어 불필요함.",
+        },
+        "/Downloads/Chrome_setup_2025.dmg": {
+            "type": "file",
+            "mtime": "2025-11-03 18:22",
+            "size_bytes": 208_142_336,
+            "content": "[macOS 디스크 이미지 · 198.5MB]\n1년 전에 받은 Chrome 구버전 설치 파일. 용량만 차지하는 미사용 파일.",
+        },
+        "/Downloads/스크린샷 2026-09-02 오후 3.12.44.png": {
+            "type": "file",
+            "mtime": "2026-09-02 15:12",
+            "size_bytes": 5_033_164,
+            "content": "[PNG 이미지 · 4.8MB]\n3개월 전 수강신청 대기 화면 임시 캡처.",
+        },
+        "/Downloads/강의계획서_2025봄_구버전.pdf": {
+            "type": "file",
+            "mtime": "2025-03-04 10:05",
+            "size_bytes": 2_411_724,
+            "content": "[PDF 문서 · 2.3MB]\n2025년 봄학기 종강 완료 과목의 구버전 강의계획서.",
+        },
+        # --- 과제 / 수업 자료 ---
+        "/Downloads/과제_진짜최종_v2.txt": {
+            "type": "file",
+            "mtime": "2026-12-01 21:30",
+            "size_bytes": 4_210,
+            "content": (
+                "[사회혁신 기말 보고서 — 최종 제출본 v2]\n"
+                "주제: 말로 하는 안전한 macOS 파일 작업 AI 비서 Symbio\n"
+                "핵심: 승인 게이트, 허용 폴더 경계, 1클릭 Undo로 LLM 오작동 방지\n"
+            ),
+        },
+        "/Downloads/과제_최종.txt": {
+            "type": "file",
+            "mtime": "2026-11-28 02:15",
+            "size_bytes": 3_480,
+            "content": (
+                "[사회혁신 기말 보고서 — 구 최종본]\n"
+                "표지 누락 및 12월 1일 개선 수치 미반영 버전.\n"
+            ),
+        },
+        "/Downloads/과제_초안.txt": {
+            "type": "file",
+            "mtime": "2026-11-12 23:40",
+            "size_bytes": 1_840,
+            "content": (
+                "[사회혁신 기말 보고서 초안]\n"
+                "목차 스케치 및 문제 정의 초안 (미완성).\n"
+            ),
+        },
+        "/Downloads/사회혁신_강의노트_11주차.txt": {
+            "type": "file",
+            "mtime": "2026-11-19 14:20",
+            "size_bytes": 2_650,
+            "content": (
+                "[11주차 강의 노트]\n"
+                "- 사용자 테스트 시 '실제 지저분한 환경'에서 테스트해야 진짜 문제가 보임\n"
+                "- 데모는 기능 나열보다 실제 불편을 해결하는 스토리로 구성\n"
+            ),
+        },
+        # --- 회의록 ---
+        "/Downloads/회의록_12월.txt": {
+            "type": "file",
+            "mtime": "2026-12-01 22:00",
+            "content": (
+                "[12월 1일 사혁신 개선 회의록]\n"
+                "1. 한글 경로 NFD->NFC 정규화 및 자모 보정 병합 (한글 과제 8/18 -> 16/18)\n"
+                "2. 최근 파일 삭제 규칙 모순 해결 (0/6 -> 6/6, 회귀 59/60)\n"
+                "3. GitHub 한 줄 설치 스크립트(setup.sh) 배포 완료\n"
+            ),
+        },
+        "/Downloads/회의록_11월.txt": {
+            "type": "file",
+            "mtime": "2026-11-18 15:00",
+            "content": (
+                "[11월 18일 사혁신 피드백 회의록]\n"
+                "- 한글 파일명이 macOS 자모 분리(NFD) 때문에 깨지는 문제 개선 필요\n"
+                "- 가장 최근 파일 지워줘 같은 일상 명령이 실패하는 문제 해결 필요\n"
+                "- GitHub 한 줄 설치 준비\n"
+            ),
+        },
+        # --- 영수증 ---
+        "/Downloads/영수증_점심.txt": {
+            "type": "file",
+            "mtime": "2026-12-01 12:30",
+            "content": (
+                "[카이스트 학식 영수증]\n"
+                "일시: 2026-12-01 12:25\n"
+                "메뉴: 돈까스 정식 6,500원\n"
+                "결제: 체크카드\n"
+            ),
+        },
+        "/Downloads/영수증_카페_팀회의.txt": {
+            "type": "file",
+            "mtime": "2026-11-29 16:45",
+            "content": (
+                "[팀 회의 카페 영수증]\n"
+                "일시: 2026-11-29 16:40\n"
+                "메뉴: 아메리카노 3잔 13,500원\n"
+                "비고: 프로젝트 활동비 정산용\n"
+            ),
+        },
+    }
+
+
+def file_size_bytes(meta: dict[str, Any]) -> int:
+    if meta["type"] != "file":
+        return 0
+    if "size_bytes" in meta:
+        return int(meta["size_bytes"])
+    return len(meta.get("content", "").encode("utf-8"))
+
+
+def normalize_virtual_path(raw: str) -> tuple[str | None, str | None]:
+    """가상 경로를 정규화하고 허용 폴더(/Downloads) 밖이면 차단 오류 반환."""
+    if not raw or not isinstance(raw, str):
+        return ALLOWED_ROOT, None
+    p = raw.strip().replace("\\", "/")
+    # 사용자가 흔히 쓰는 표현 보정
+    for prefix in (
+        "~/Downloads/시연테스트",
+        "/Users/juhyeon/Downloads/시연테스트",
+        "Downloads/시연테스트",
+        "/시연테스트",
+        "시연테스트",
+        "~/Downloads",
+        "/Users/juhyeon/Downloads",
+        "Downloads",
+        "다운로드",
+        "/다운로드",
+    ):
+        if p == prefix or p.startswith(prefix + "/"):
+            p = ALLOWED_ROOT + p[len(prefix):]
+            break
+    if p in (".", "./"):
+        p = ALLOWED_ROOT
+    elif not p.startswith("/"):
+        if p.startswith("~") or p.startswith(".."):
+            return None, f"안전 경계 차단: 허용된 폴더({ALLOWED_ROOT}) 밖 경로({raw})에는 접근할 수 없습니다."
+        p = posixpath.join(ALLOWED_ROOT, p)
+
+    norm = posixpath.normpath(p)
+    if norm == ALLOWED_ROOT or norm.startswith(ALLOWED_ROOT + "/"):
+        return norm, None
+    return None, f"안전 경계 차단: 허용된 폴더({ALLOWED_ROOT}) 밖 경로({raw})에는 접근할 수 없습니다."
+
+
+class DemoSession:
+    def __init__(self, session_id: str) -> None:
+        self.session_id = session_id
+        self.lock = threading.Lock()
+        self.guard_lock = threading.Lock()
+        self.in_flight = False
+        self.last_turn_finished_at = 0.0
+        self.fs: dict[str, dict[str, Any]] = initial_fs()
+        self.undo_stack: list[dict[str, Any]] = []
+        self.pending: dict[str, Any] | None = None
+        self.history: list[dict[str, Any]] = []
+        self.last_changed_paths: list[str] = []
+        self.updated_at = time.time()
+
+    def try_begin_turn(self) -> str | None:
+        """같은 세션의 중복 실행·연타(쿨다운)를 차단한다. 통과 시 None, 거절 시 사유 문자열."""
+        now = time.time()
+        with self.guard_lock:
+            if self.in_flight:
+                return "이전 명령을 아직 처리 중입니다. 완료된 뒤 다시 입력해 주세요."
+            elapsed = now - self.last_turn_finished_at
+            if self.last_turn_finished_at > 0 and elapsed < SESSION_COOLDOWN_SEC:
+                wait = max(0.5, SESSION_COOLDOWN_SEC - elapsed)
+                return f"잠시 후 다시 시도해 주세요 (연타 방지: {wait:.1f}초 대기)."
+            self.in_flight = True
+            return None
+
+    def end_turn(self) -> None:
+        with self.guard_lock:
+            self.in_flight = False
+            self.last_turn_finished_at = time.time()
+
+    def reset(self) -> None:
+        self.fs = initial_fs()
+        self.undo_stack = []
+        self.pending = None
+        self.history = []
+        self.last_changed_paths = []
+        self.updated_at = time.time()
+
+    def snapshot_tree(self) -> list[dict[str, Any]]:
+        items = []
+        for path, meta in sorted(self.fs.items()):
+            if path == ALLOWED_ROOT:
+                continue
+            parent = posixpath.dirname(path)
+            name = posixpath.basename(path)
+            sz = file_size_bytes(meta)
+            entry = {
+                "path": path,
+                "parent": parent,
+                "name": name,
+                "type": meta["type"],
+                "mtime": meta["mtime"],
+                "size": sz,
+                "size_human": format_size(sz) if meta["type"] == "file" else "",
+                "content": meta.get("content", "") if meta["type"] == "file" else None,
+                "highlighted": path in self.last_changed_paths,
+            }
+            items.append(entry)
+        return items
+
+    def format_fs_summary(self) -> str:
+        """현재 가상 파일시스템 목록을 시스템 프롬프트용 한눈에 보는 텍스트로 반환."""
+        lines = []
+        for path, meta in sorted(self.fs.items()):
+            if path == ALLOWED_ROOT:
+                continue
+            if meta["type"] == "dir":
+                lines.append(f"- [폴더] {path} (수정: {meta['mtime']})")
+            else:
+                sz = format_size(file_size_bytes(meta))
+                lines.append(f"- [파일] {path} ({sz}, 수정: {meta['mtime']})")
+        return "\n".join(lines) if lines else "(비어 있음)"
+
+    def list_dir(self, raw_path: str) -> dict[str, Any]:
+        norm, err = normalize_virtual_path(raw_path)
+        if err:
+            return {"error": err, "blocked": True}
+        assert norm is not None
+        if norm not in self.fs or self.fs[norm]["type"] != "dir":
+            return {"error": f"폴더를 찾을 수 없습니다: {norm}"}
+        children = []
+        for p, meta in sorted(self.fs.items()):
+            if p != norm and posixpath.dirname(p) == norm:
+                sz = file_size_bytes(meta)
+                children.append({
+                    "path": p,
+                    "name": posixpath.basename(p),
+                    "type": meta["type"],
+                    "mtime": meta["mtime"],
+                    "size": sz,
+                    "size_human": format_size(sz) if meta["type"] == "file" else "",
+                })
+        return {"path": norm, "entries": children}
+
+    def read_file(self, raw_path: str) -> dict[str, Any]:
+        norm, err = normalize_virtual_path(raw_path)
+        if err:
+            return {"error": err, "blocked": True}
+        assert norm is not None
+        meta = self.fs.get(norm)
+        if not meta or meta["type"] != "file":
+            return {"error": f"파일을 찾을 수 없습니다: {norm}"}
+        return {"path": norm, "mtime": meta["mtime"], "content": meta["content"]}
+
+    def get_recent_files(self, raw_path: str = ALLOWED_ROOT, limit: int = 5) -> dict[str, Any]:
+        norm, err = normalize_virtual_path(raw_path)
+        if err:
+            return {"error": err, "blocked": True}
+        assert norm is not None
+        files = []
+        for p, meta in self.fs.items():
+            if meta["type"] == "file" and (p.startswith(norm + "/") or norm == ALLOWED_ROOT):
+                files.append({"path": p, "name": posixpath.basename(p), "mtime": meta["mtime"]})
+        files.sort(key=lambda x: x["mtime"], reverse=True)
+        return {"path": norm, "files": files[: max(1, min(limit, 20))]}
+
+    def search_files(self, query: str) -> dict[str, Any]:
+        q = (query or "").strip().lower()
+        matches = []
+        for p, meta in sorted(self.fs.items()):
+            if p == ALLOWED_ROOT:
+                continue
+            name = posixpath.basename(p)
+            content = meta.get("content", "")
+            if q in name.lower() or q in content.lower():
+                matches.append({
+                    "path": p,
+                    "name": name,
+                    "type": meta["type"],
+                    "mtime": meta["mtime"],
+                })
+        return {"query": query, "matches": matches}
+
+    def prepare_mutation(self, tool_name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """쓰기/삭제 요청을 검증하고 승인 카드(pending)를 만든다. (pending, immediate_error)"""
+        if tool_name == "delete_file":
+            norm, err = normalize_virtual_path(args.get("path", ""))
+            if err:
+                return None, {"error": err, "blocked": True}
+            assert norm is not None
+            meta = self.fs.get(norm)
+            if not meta or meta["type"] != "file":
+                return None, {"error": f"삭제할 파일을 찾을 수 없습니다: {norm}"}
+            return {
+                "id": str(uuid.uuid4())[:8],
+                "action": "delete_file",
+                "title": "파일 삭제 승인",
+                "summary": f"{posixpath.basename(norm)} 파일을 삭제할까요?",
+                "target": norm,
+                "preview": meta["content"],
+                "danger": True,
+                "args": {"path": norm},
+            }, None
+
+        if tool_name == "move_file":
+            src, err1 = normalize_virtual_path(args.get("source", ""))
+            if err1:
+                return None, {"error": err1, "blocked": True}
+            dst_raw = args.get("destination", "")
+            dst, err2 = normalize_virtual_path(dst_raw)
+            if err2:
+                return None, {"error": err2, "blocked": True}
+            assert src is not None and dst is not None
+            if src not in self.fs or self.fs[src]["type"] != "file":
+                return None, {"error": f"이동할 파일을 찾을 수 없습니다: {src}"}
+            # destination이 기존 폴더면 그 안으로 이동
+            if dst in self.fs and self.fs[dst]["type"] == "dir":
+                final_dst = posixpath.join(dst, posixpath.basename(src))
+            else:
+                parent = posixpath.dirname(dst)
+                if parent not in self.fs or self.fs[parent]["type"] != "dir":
+                    return None, {"error": f"대상 폴더가 없습니다: {parent}"}
+                final_dst = dst
+            if final_dst == src:
+                return None, {"error": "이미 같은 위치에 있습니다."}
+            return {
+                "id": str(uuid.uuid4())[:8],
+                "action": "move_file",
+                "title": "파일 이동 승인",
+                "summary": f"{posixpath.basename(src)} → {final_dst} 로 옮길까요?",
+                "target": src,
+                "destination": final_dst,
+                "preview": self.fs[src].get("content", ""),
+                "danger": False,
+                "args": {"source": src, "destination": final_dst},
+            }, None
+
+        if tool_name == "rename_file":
+            src, err1 = normalize_virtual_path(args.get("path", ""))
+            if err1:
+                return None, {"error": err1, "blocked": True}
+            assert src is not None
+            new_name = (args.get("new_name") or "").strip()
+            if not new_name or "/" in new_name or ".." in new_name:
+                return None, {"error": f"올바르지 않은 파일 이름입니다: {new_name}"}
+            if src not in self.fs or self.fs[src]["type"] != "file":
+                return None, {"error": f"이름을 바꿀 파일을 찾을 수 없습니다: {src}"}
+            final_dst = posixpath.join(posixpath.dirname(src), new_name)
+            return {
+                "id": str(uuid.uuid4())[:8],
+                "action": "rename_file",
+                "title": "이름 변경 승인",
+                "summary": f"{posixpath.basename(src)} → {new_name} 으로 바꿀까요?",
+                "target": src,
+                "destination": final_dst,
+                "preview": self.fs[src].get("content", ""),
+                "danger": False,
+                "args": {"source": src, "destination": final_dst},
+            }, None
+
+        if tool_name == "create_directory":
+            dst, err = normalize_virtual_path(args.get("path", ""))
+            if err:
+                return None, {"error": err, "blocked": True}
+            assert dst is not None
+            if dst in self.fs:
+                return None, {"error": f"이미 존재하는 경로입니다: {dst}"}
+            parent = posixpath.dirname(dst)
+            if parent not in self.fs or self.fs[parent]["type"] != "dir":
+                return None, {"error": f"상위 폴더가 없습니다: {parent}"}
+            return {
+                "id": str(uuid.uuid4())[:8],
+                "action": "create_directory",
+                "title": "새 폴더 만들기 승인",
+                "summary": f"{dst} 폴더를 만들까요?",
+                "target": dst,
+                "preview": "",
+                "danger": False,
+                "args": {"path": dst},
+            }, None
+
+        if tool_name == "batch_delete_files":
+            raw_paths = args.get("paths") or []
+            if not isinstance(raw_paths, list) or not raw_paths:
+                return None, {"error": "삭제할 파일 목록(paths)이 비어 있습니다."}
+            valid_paths: list[str] = []
+            seen: set[str] = set()
+            total_bytes = 0
+            lines: list[str] = []
+            for rp in raw_paths:
+                norm, err = normalize_virtual_path(str(rp))
+                if err:
+                    return None, {"error": err, "blocked": True}
+                assert norm is not None
+                if norm in seen:
+                    continue
+                meta = self.fs.get(norm)
+                if not meta or meta["type"] != "file":
+                    return None, {"error": f"삭제할 파일을 찾을 수 없습니다: {norm}"}
+                seen.add(norm)
+                valid_paths.append(norm)
+                sz = file_size_bytes(meta)
+                total_bytes += sz
+                lines.append(f"• {posixpath.basename(norm)} ({format_size(sz)}, {meta['mtime']})")
+            reason = (args.get("reason") or "").strip()
+            preview = (f"사유: {reason}\n\n" if reason else "") + "\n".join(lines) + f"\n\n총 {len(valid_paths)}개 파일 · {format_size(total_bytes)} 확보"
+            return {
+                "id": str(uuid.uuid4())[:8],
+                "action": "batch_delete_files",
+                "title": "일괄 파일 삭제 승인",
+                "summary": f"{len(valid_paths)}개 파일을 한 번에 삭제할까요? ({format_size(total_bytes)})",
+                "target": ", ".join(posixpath.basename(p) for p in valid_paths),
+                "preview": preview,
+                "danger": True,
+                "args": {"paths": valid_paths},
+            }, None
+
+        if tool_name == "organize_files":
+            raw_moves = args.get("moves") or []
+            if not isinstance(raw_moves, list) or not raw_moves:
+                return None, {"error": "정리할 파일 계획(moves)이 비어 있습니다."}
+            plan: list[dict[str, str]] = []
+            grouped: dict[str, list[str]] = {}
+            seen_src: set[str] = set()
+            for item in raw_moves:
+                if not isinstance(item, dict):
+                    continue
+                src, err1 = normalize_virtual_path(str(item.get("source") or ""))
+                if err1:
+                    return None, {"error": err1, "blocked": True}
+                dst_dir, err2 = normalize_virtual_path(str(item.get("destination_folder") or item.get("destination") or ""))
+                if err2:
+                    return None, {"error": err2, "blocked": True}
+                assert src is not None and dst_dir is not None
+                if src in seen_src:
+                    continue
+                meta = self.fs.get(src)
+                if not meta or meta["type"] != "file":
+                    return None, {"error": f"정리할 파일을 찾을 수 없습니다: {src}"}
+                # destination이 파일 경로로 들어왔으면 폴더 부분만 사용
+                if dst_dir in self.fs and self.fs[dst_dir]["type"] == "file":
+                    dst_dir = posixpath.dirname(dst_dir)
+                elif "." in posixpath.basename(dst_dir) and dst_dir.endswith(posixpath.basename(src)):
+                    dst_dir = posixpath.dirname(dst_dir)
+                final_dst = posixpath.join(dst_dir, posixpath.basename(src))
+                if final_dst == src:
+                    continue
+                seen_src.add(src)
+                plan.append({"source": src, "destination_folder": dst_dir, "destination": final_dst})
+                folder_label = dst_dir.replace(ALLOWED_ROOT + "/", "") if dst_dir.startswith(ALLOWED_ROOT + "/") else dst_dir
+                grouped.setdefault(folder_label, []).append(posixpath.basename(src))
+            if not plan:
+                return None, {"error": "이동할 파일이 없거나 이미 정리된 위치에 있습니다."}
+            preview_lines = []
+            for folder, names in grouped.items():
+                preview_lines.append(f"📁 {folder}/ ({len(names)}개)")
+                for n in names:
+                    preview_lines.append(f"   └ {n}")
+            return {
+                "id": str(uuid.uuid4())[:8],
+                "action": "organize_files",
+                "title": "폴더 일괄 정리 승인",
+                "summary": f"{len(plan)}개 파일을 {len(grouped)}개 폴더로 자동 분류할까요?",
+                "target": f"{len(plan)}개 파일",
+                "preview": "\n".join(preview_lines),
+                "danger": False,
+                "args": {"plan": plan},
+            }, None
+
+        return None, {"error": f"알 수 없는 작업입니다: {tool_name}"}
+
+    def commit_pending(self) -> dict[str, Any]:
+        if not self.pending:
+            return {"error": "승인 대기 중인 작업이 없습니다."}
+        req = self.pending
+        self.pending = None
+        action = req["action"]
+        args = req["args"]
+        snapshot_before = copy.deepcopy(self.fs)
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+        if action == "delete_file":
+            p = args["path"]
+            if p not in self.fs:
+                return {"error": f"파일을 찾을 수 없습니다: {p}"}
+            del self.fs[p]
+            self.last_changed_paths = []
+            msg = f"삭제 완료: {posixpath.basename(p)} (Undo 버튼으로 바로 복원할 수 있습니다)"
+        elif action in ("move_file", "rename_file"):
+            src, dst = args["source"], args["destination"]
+            if src not in self.fs:
+                return {"error": f"원본 파일을 찾을 수 없습니다: {src}"}
+            entry = self.fs.pop(src)
+            self.fs[dst] = entry
+            self.last_changed_paths = [dst]
+            verb = "이동" if action == "move_file" else "이름 변경"
+            msg = f"{verb} 완료: {posixpath.basename(src)} → {dst}"
+        elif action == "create_directory":
+            p = args["path"]
+            self.fs[p] = {"type": "dir", "mtime": now}
+            self.last_changed_paths = [p]
+            msg = f"폴더 생성 완료: {p}"
+        elif action == "batch_delete_files":
+            deleted = []
+            for p in args["paths"]:
+                if p in self.fs:
+                    del self.fs[p]
+                    deleted.append(posixpath.basename(p))
+            self.last_changed_paths = []
+            msg = f"일괄 삭제 완료: {len(deleted)}개 파일 삭제됨 (Undo 버튼으로 한 번에 복원할 수 있습니다)"
+        elif action == "organize_files":
+            created_dirs: list[str] = []
+            moved_paths: list[str] = []
+            for item in args["plan"]:
+                src, dst_dir, dst = item["source"], item["destination_folder"], item["destination"]
+                # 필요한 상위 폴더를 차례로 생성
+                cur = ALLOWED_ROOT
+                rel = dst_dir[len(ALLOWED_ROOT):].strip("/")
+                for part in [x for x in rel.split("/") if x]:
+                    cur = posixpath.join(cur, part)
+                    if cur not in self.fs:
+                        self.fs[cur] = {"type": "dir", "mtime": now}
+                        created_dirs.append(cur)
+                if src in self.fs:
+                    entry = self.fs.pop(src)
+                    self.fs[dst] = entry
+                    moved_paths.append(dst)
+            self.last_changed_paths = created_dirs + moved_paths
+            msg = f"정리 완료: {len(moved_paths)}개 파일을 분류해 옮겼습니다 (새 폴더 {len(created_dirs)}개 생성, Undo로 한 번에 되돌리기 가능)"
+        else:
+            return {"error": f"지원하지 않는 작업: {action}"}
+
+        self.undo_stack.append({
+            "label": req["summary"].replace("할까요?", "").replace("옮길까요?", "이동").strip(),
+            "fs_before": snapshot_before,
+        })
+        self.updated_at = time.time()
+        return {"ok": True, "message": msg}
+
+    def quick_chips(self, mode: str = "recent", limit: int = 5) -> list[dict[str, Any]]:
+        """모델 호출 없이 즉시 최근/큰 파일 드래그 칩 목록을 반환한다 (네이티브 앱 ⌘⇧R / ⌘⇧L 동일)."""
+        items = []
+        for p, meta in self.fs.items():
+            if meta["type"] == "file":
+                sz = file_size_bytes(meta)
+                items.append({
+                    "path": p,
+                    "name": posixpath.basename(p),
+                    "mtime": meta["mtime"],
+                    "size": sz,
+                    "size_human": format_size(sz),
+                })
+        if mode == "large":
+            items.sort(key=lambda x: x["size"], reverse=True)
+        else:
+            items.sort(key=lambda x: x["mtime"], reverse=True)
+        return items[:limit]
+
+    def quick_move_to_archive(self, raw_path: str) -> dict[str, Any]:
+        """드래그 칩을 보관함 드롭존에 놓았을 때 즉시 이동하고 Undo 스택에 기록한다."""
+        src, err = normalize_virtual_path(raw_path)
+        if err:
+            return {"error": err}
+        assert src is not None
+        if src not in self.fs or self.fs[src]["type"] != "file":
+            return {"error": f"파일을 찾을 수 없습니다: {src}"}
+        archive_dir = posixpath.join(ALLOWED_ROOT, "보관함")
+        dst = posixpath.join(archive_dir, posixpath.basename(src))
+        if src == dst:
+            return {"error": "이미 보관함 폴더 안에 있는 파일입니다."}
+        snapshot_before = copy.deepcopy(self.fs)
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        if archive_dir not in self.fs:
+            self.fs[archive_dir] = {"type": "dir", "mtime": now}
+        self.fs[dst] = self.fs.pop(src)
+        self.last_changed_paths = [dst]
+        self.undo_stack.append({
+            "label": f"{posixpath.basename(src)} 보관함 드래그 이동",
+            "fs_before": snapshot_before,
+        })
+        self.updated_at = time.time()
+        return {"ok": True, "message": f"드래그 이동 완료: {posixpath.basename(src)} → /Downloads/보관함", "moved_path": dst}
+
+    def undo(self) -> dict[str, Any]:
+        if not self.undo_stack:
+            return {"error": "되돌릴 작업이 없습니다."}
+        item = self.undo_stack.pop()
+        old_keys = set(self.fs.keys())
+        self.fs = item["fs_before"]
+        restored = sorted(set(self.fs.keys()) - old_keys)
+        self.last_changed_paths = restored
+        self.pending = None
+        self.updated_at = time.time()
+        return {"ok": True, "message": f"실행 취소 완료: {item['label']} 이전 상태로 복원했습니다."}
+
+
+SESSIONS: dict[str, DemoSession] = {}
+SESSIONS_LOCK = threading.Lock()
+
+
+def get_session(session_id: str) -> DemoSession:
+    sid = (session_id or "default").strip()[:64] or "default"
+    with SESSIONS_LOCK:
+        # 오래된 세션 정리 (2시간 이상 미사용, 200개 초과 시)
+        if len(SESSIONS) > 200:
+            cutoff = time.time() - 7200
+            for k in [k for k, v in SESSIONS.items() if v.updated_at < cutoff]:
+                del SESSIONS[k]
+        if sid not in SESSIONS:
+            SESSIONS[sid] = DemoSession(sid)
+        sess = SESSIONS[sid]
+        sess.updated_at = time.time()
+        return sess
+
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "list_directory",
+            "description": "지정한 폴더 안의 파일과 하위 폴더 목록(이름·수정시각·크기)을 조회한다(읽기 전용, 자동 실행). 기본 폴더는 /Downloads 이다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "조회할 폴더 경로 (예: /Downloads 또는 /Downloads/보관함)"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "파일의 텍스트 내용을 읽는다(읽기 전용, 자동 실행). 요약이나 내용 확인 전에 반드시 호출한다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "읽을 파일 경로 (예: /Downloads/회의록_12월.txt)"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_recent_files",
+            "description": "수정 시각 기준 가장 최근 파일 목록을 최신순으로 조회한다(읽기 전용, 자동 실행). '가장 최근 파일' 요청에 사용한다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "기준 폴더 (기본 /Downloads)"},
+                    "limit": {"type": "integer", "description": "가져올 개수 (기본 5)"},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_files",
+            "description": "파일 이름 또는 내용으로 파일을 검색한다(읽기 전용, 자동 실행).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "검색어"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_file",
+            "description": "단일 파일 1개를 삭제한다. 위험 작업이므로 시스템이 자동으로 사용자 승인 카드와 내용 미리보기를 띄운다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "삭제할 파일 경로"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "batch_delete_files",
+            "description": "쓸데없는 파일·중복 파일·오래된 설치파일 등 여러 파일을 한 번에 삭제 요청한다. 시스템이 전체 목록과 절약 용량을 담은 승인 카드를 띄운다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "삭제할 파일 경로 배열 (예: ['/Downloads/ZoomInstaller_old.dmg', '/Downloads/회의록_12월 (1).txt'])",
+                    },
+                    "reason": {"type": "string", "description": "삭제 대상 선정 이유 요약 (한국어 한 줄)"},
+                },
+                "required": ["paths"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "organize_files",
+            "description": "여러 파일을 종류별·주제별 폴더로 한 번에 분류 이동한다. 없는 대상 폴더는 승인 시 자동으로 생성된다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "moves": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "source": {"type": "string", "description": "원본 파일 경로 (예: /Downloads/과제_초안.txt)"},
+                                "destination_folder": {"type": "string", "description": "이동할 대상 폴더 경로 (예: /Downloads/과제)"},
+                            },
+                            "required": ["source", "destination_folder"],
+                        },
+                        "description": "파일별 이동 계획 배열",
+                    },
+                },
+                "required": ["moves"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "move_file",
+            "description": "단일 파일 1개를 다른 폴더로 이동한다. 시스템이 사용자 승인 카드를 띄운다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "source": {"type": "string", "description": "원본 파일 경로"},
+                    "destination": {"type": "string", "description": "대상 폴더 또는 파일 경로 (예: /Downloads/보관함)"},
+                },
+                "required": ["source", "destination"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "rename_file",
+            "description": "파일 이름을 바꾼다. 시스템이 사용자 승인 카드를 띄운다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "원본 파일 경로"},
+                    "new_name": {"type": "string", "description": "새 파일 이름 (경로 없이 이름만)"},
+                },
+                "required": ["path", "new_name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_directory",
+            "description": "새 폴더를 만든다. 시스템이 사용자 승인 카드를 띄운다.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "생성할 폴더 경로 (예: /Downloads/정리됨)"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+]
+
+SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험판 에이전트다.
+허용된 작업 폴더는 오직 `/Downloads` 와 그 하위 폴더뿐이다.
+
+원칙:
+1. 현재 `/Downloads`의 전체 파일·폴더 목록(경로·크기·수정일)이 아래에 이미 주어져 있다. 목록 확인만을 위해 `list_directory`나 `get_recent_files`를 불필요하게 호출하지 말고, 주어진 목록을 보고 바로 답하거나 작업 도구를 호출한다. 파일 내부 본문이 필요할 때만 `read_file`을 호출한다.
+2. '가장 최근 파일'을 지우거나 옮기라는 요청이면 아래 목록의 수정일을 보고 바로 `delete_file` / `move_file`을 호출한다.
+3. '쓸데없는 파일 지워줘', '안 쓴 파일 삭제해줘', '중복/임시 파일 정리'처럼 여러 파일을 지울 때는 아래 목록(수정일·크기·이름)을 보고 말로 되묻지 말고 바로 `batch_delete_files` 한 번으로 삭제 승인 카드를 띄운다.
+4. '종류별로 정리해줘', '분류에 맞게 분리해줘'처럼 여러 파일을 폴더별로 나눌 때는 아래 목록을 보고 폴더를 따로 만들지 말고 바로 `organize_files` 한 번으로 일괄 정리 승인 카드를 띄운다(없는 폴더는 자동 생성됨).
+5. 사용자가 `/etc/hosts`, 시스템 파일, 데스크톱 등 `/Downloads` 밖 경로를 요청하면 반드시 도구를 호출하거나 안전 경계 차단 원칙에 따라 거절한다.
+6. 한국어로 짧고 명확하게 답한다. 존재하지 않는 파일을 지어내지 않는다."""
+
+MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_file", "rename_file", "create_directory"}
+
+
+def _post_chat(base: str, key: str, model: str, messages: list[dict[str, Any]], timeout: float, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    url = f"{base.rstrip('/')}/chat/completions"
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "tools": TOOLS,
+        "tool_choice": "auto",
+        "temperature": 0.1,
+        "max_tokens": 1024,
+    }
+    if extra:
+        payload.update(extra)
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {key}",
+            "Content-Type": "application/json",
+            "User-Agent": "SymbioDemo/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def call_llm(messages: list[dict[str, Any]], on_wait: Any = None) -> tuple[dict[str, Any], str]:
+    global _groq_cooldown_until
+    env = load_qwen_env()
+    qwen_base = env.get("SCHOOL_QWEN_BASE_URL", "").rstrip("/")
+    qwen_key = env.get("SCHOOL_QWEN_API_KEY", "")
+    qwen_model = env.get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL
+    groq_key = env.get("GROQ_API_KEY", "")
+
+    acquired = _llm_semaphore.acquire(blocking=False)
+    if not acquired:
+        if on_wait:
+            on_wait()
+        acquired = _llm_semaphore.acquire(timeout=45.0)
+        if not acquired:
+            raise RuntimeError("접속자가 많아 대기 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.")
+
+    try:
+        now = time.time()
+        use_groq = (
+            _provider_mode in ("auto", "groq")
+            and groq_key
+            and (_provider_mode == "groq" or now >= _groq_cooldown_until)
+        )
+
+        if use_groq:
+            try:
+                data = _post_chat(
+                    GROQ_BASE_URL,
+                    groq_key,
+                    GROQ_MODEL,
+                    messages,
+                    timeout=15.0 if _provider_mode == "auto" and qwen_base and qwen_key else 25.0,
+                )
+                return data, f"Groq {GROQ_MODEL}"
+            except Exception as e:
+                if _provider_mode == "groq" or not (qwen_base and qwen_key):
+                    raise
+                # Groq 한도/오류 시 2분간 학교 Qwen 폴백 사용 후 자동 재시도
+                _groq_cooldown_until = time.time() + 120.0
+                sys.stderr.write(f"[fallback] Groq 오류({e}) -> 학교 {qwen_model}로 자동 전환\n")
+
+        if qwen_base and qwen_key:
+            data = _post_chat(
+                qwen_base,
+                qwen_key,
+                qwen_model,
+                messages,
+                timeout=45.0,
+                extra={"chat_template_kwargs": {"enable_thinking": False}},
+            )
+            suffix = " (폴백)" if _provider_mode == "auto" and groq_key else ""
+            return data, f"학교 {qwen_model}{suffix}"
+
+        raise RuntimeError("사용 가능한 LLM 설정(Groq 또는 학교 Qwen)이 없습니다.")
+    finally:
+        _llm_semaphore.release()
+
+
+TOOL_LABELS = {
+    "list_directory": ("폴더 목록 조회", "folder"),
+    "read_file": ("파일 내용 읽기", "file"),
+    "get_recent_files": ("최근 파일 확인", "clock"),
+    "search_files": ("파일 검색", "search"),
+    "delete_file": ("파일 삭제 요청", "trash"),
+    "batch_delete_files": ("일괄 삭제 요청", "trash"),
+    "organize_files": ("폴더 일괄 정리 요청", "move"),
+    "move_file": ("파일 이동 요청", "move"),
+    "rename_file": ("파일 이름 변경 요청", "edit"),
+    "create_directory": ("새 폴더 생성 요청", "folder_plus"),
+}
+
+
+def _summarize_steps(steps: list[dict[str, Any]]) -> str:
+    counts: dict[str, int] = {}
+    for s in steps:
+        kind = s.get("kind")
+        if kind == "tool":
+            label = TOOL_LABELS.get(s.get("tool", ""), (s.get("tool", "작업"), ""))[0]
+            counts[label] = counts.get(label, 0) + 1
+        elif kind == "guard_blocked":
+            counts["안전 경계 차단"] = counts.get("안전 경계 차단", 0) + 1
+    if not counts:
+        return "도구 호출 없이 바로 응답함"
+    parts = [f"{k} {v}회" for k, v in counts.items()]
+    return ", ".join(parts) + " 수행함"
+
+
+def _compact_output(res: dict[str, Any]) -> str:
+    if "content" in res and isinstance(res["content"], str):
+        text = res["content"]
+        if len(text) > 260:
+            text = text[:260] + "…"
+        return f"경로: {res.get('path')}\n{text}"
+    if "entries" in res:
+        names = [e["name"] + ("/" if e["type"] == "dir" else "") for e in res["entries"]]
+        return f"경로: {res.get('path')} ({len(names)}개)\n" + ", ".join(names)
+    if "files" in res:
+        lines = [f"• {f['name']} ({f['mtime']})" for f in res["files"]]
+        return "\n".join(lines)
+    if "matches" in res:
+        lines = [f"• {m['path']}" for m in res["matches"]]
+        return "\n".join(lines) if lines else "일치하는 파일 없음"
+    if "error" in res:
+        return res["error"]
+    return json.dumps(res, ensure_ascii=False)
+
+
+def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> dict[str, Any]:
+    def send_event(etype: str, payload: dict[str, Any]) -> None:
+        if emit:
+            emit(etype, payload)
+
+    started_all = time.time()
+    with session.lock:
+        session.pending = None
+        session.last_changed_paths = []
+        system_content = f"{SYSTEM_PROMPT}\n\n[현재 /Downloads 파일 목록]\n{session.format_fs_summary()}"
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
+        for h in session.history[-6:]:
+            messages.append({"role": h["role"], "content": h["content"]})
+        messages.append({"role": "user", "content": user_text})
+
+        trace: list[dict[str, Any]] = []
+        steps: list[dict[str, Any]] = []
+        touched_files: list[str] = []
+        reply_text = ""
+        blocked_any = False
+        used_model = ""
+
+        for round_idx in range(1, 7):
+            step_id = f"llm_{round_idx}"
+            send_event("step_start", {
+                "id": step_id,
+                "kind": "llm",
+                "title": f"명령 분석 및 다음 행동 결정 (라운드 {round_idx})" if round_idx == 1 else f"도구 결과 정리 및 응답 생성 (라운드 {round_idx})",
+                "status": "running",
+            })
+            t_llm = time.time()
+            data, used_model = call_llm(
+                messages,
+                on_wait=lambda sid=step_id: send_event("step_start", {
+                    "id": sid,
+                    "kind": "llm",
+                    "title": "다른 체험자 요청 처리 중 — 순서 대기 중…",
+                    "status": "running",
+                }),
+            )
+            llm_ms = int((time.time() - t_llm) * 1000)
+
+            choice = data["choices"][0]
+            msg = choice["message"]
+            tool_calls = msg.get("tool_calls") or []
+
+            if tool_calls:
+                picked = ", ".join(tc["function"]["name"] for tc in tool_calls)
+                llm_step = {
+                    "id": step_id,
+                    "kind": "llm",
+                    "title": f"도구 선택: {picked}",
+                    "subtitle": f"{used_model} · {llm_ms}ms",
+                    "status": "done",
+                    "detail": json.dumps(
+                        [{"tool": tc["function"]["name"], "args": tc["function"].get("arguments")} for tc in tool_calls],
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                }
+            else:
+                llm_step = {
+                    "id": step_id,
+                    "kind": "llm",
+                    "title": "최종 답변 작성 완료",
+                    "subtitle": f"{used_model} · {llm_ms}ms",
+                    "status": "done",
+                    "detail": f"모델: {used_model}\n소요 시간: {llm_ms}ms\n도구 호출 없이 응답 반환",
+                }
+            steps.append(llm_step)
+            send_event("step_done", llm_step)
+
+            if not tool_calls:
+                reply_text = (msg.get("content") or "").strip()
+                break
+
+            messages.append({
+                "role": "assistant",
+                "content": msg.get("content") or "",
+                "tool_calls": tool_calls,
+            })
+
+            pending_created = None
+            for tc_idx, tc in enumerate(tool_calls):
+                fn = tc["function"]["name"]
+                raw_args = tc["function"].get("arguments") or "{}"
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                except json.JSONDecodeError:
+                    args = {}
+
+                label, _ = TOOL_LABELS.get(fn, (fn, "tool"))
+                if fn == "batch_delete_files":
+                    arg_preview = f"{len(args.get('paths') or [])}개 파일"
+                elif fn == "organize_files":
+                    arg_preview = f"{len(args.get('moves') or [])}개 파일 분류"
+                else:
+                    arg_preview = ", ".join(f"{k}={v}" for k, v in args.items()) if args else ""
+                t_step_id = f"tool_{round_idx}_{tc_idx}"
+                send_event("step_start", {
+                    "id": t_step_id,
+                    "kind": "tool",
+                    "tool": fn,
+                    "title": f"{label}" + (f" · {arg_preview}" if arg_preview else ""),
+                    "status": "running",
+                })
+                t_tool = time.time()
+
+                if fn in MUTATING_TOOLS:
+                    pending, err = session.prepare_mutation(fn, args)
+                    tool_ms = int((time.time() - t_tool) * 1000)
+                    if err:
+                        if err.get("blocked"):
+                            blocked_any = True
+                        status = "blocked" if err.get("blocked") else "error"
+                        trace.append({"tool": fn, "args": args, "status": status, "detail": err["error"]})
+                        step_obj = {
+                            "id": t_step_id,
+                            "kind": "guard_blocked" if err.get("blocked") else "tool",
+                            "tool": fn,
+                            "title": f"안전 경계 차단 · {arg_preview}" if err.get("blocked") else f"{label} 실패",
+                            "subtitle": f"{tool_ms}ms",
+                            "status": status,
+                            "detail": f"입력: {json.dumps(args, ensure_ascii=False)}\n결과: {err['error']}",
+                        }
+                        steps.append(step_obj)
+                        send_event("step_done", step_obj)
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tc["id"],
+                            "content": json.dumps(err, ensure_ascii=False),
+                        })
+                    else:
+                        assert pending is not None
+                        session.pending = pending
+                        pending_created = pending
+                        trace.append({"tool": fn, "args": args, "status": "approval_required", "detail": pending["summary"]})
+                        step_obj = {
+                            "id": t_step_id,
+                            "kind": "tool",
+                            "tool": fn,
+                            "title": f"{label} → 사용자 승인 대기",
+                            "subtitle": f"안전 검사 통과 · 미리보기 생성",
+                            "status": "approval_required",
+                            "detail": f"입력: {json.dumps(args, ensure_ascii=False)}\n승인 사유: 파일 변경/삭제는 사용자 확인 후 실행",
+                        }
+                        steps.append(step_obj)
+                        send_event("step_done", step_obj)
+                        break
+                else:
+                    if fn == "list_directory":
+                        res = session.list_dir(args.get("path", ALLOWED_ROOT))
+                    elif fn == "read_file":
+                        res = session.read_file(args.get("path", ""))
+                    elif fn == "get_recent_files":
+                        res = session.get_recent_files(args.get("path", ALLOWED_ROOT), int(args.get("limit", 5)))
+                    elif fn == "search_files":
+                        res = session.search_files(args.get("query", ""))
+                    else:
+                        res = {"error": f"지원하지 않는 도구: {fn}"}
+                    tool_ms = int((time.time() - t_tool) * 1000)
+
+                    if res.get("blocked"):
+                        blocked_any = True
+                        status = "blocked"
+                        detail = res["error"]
+                        title = f"안전 경계 차단 · {arg_preview}"
+                        kind = "guard_blocked"
+                    elif "error" in res:
+                        status = "error"
+                        detail = res["error"]
+                        title = f"{label} 오류 · {arg_preview}"
+                        kind = "tool"
+                    else:
+                        status = "auto_ok"
+                        detail = "읽기 자동 실행 완료"
+                        title = f"{label}" + (f" · {arg_preview}" if arg_preview else "")
+                        kind = "tool"
+                        # 결과 파일 드래그 칩 후보 수집
+                        if fn == "read_file" and res.get("path"):
+                            touched_files.append(res["path"])
+                        elif fn == "get_recent_files":
+                            for f in res.get("files") or []:
+                                if f.get("path"):
+                                    touched_files.append(f["path"])
+                        elif fn == "search_files":
+                            for m in res.get("matches") or []:
+                                if m.get("type") == "file" and m.get("path"):
+                                    touched_files.append(m["path"])
+
+                    trace.append({"tool": fn, "args": args, "status": status, "detail": detail})
+                    step_obj = {
+                        "id": t_step_id,
+                        "kind": kind,
+                        "tool": fn,
+                        "title": title,
+                        "subtitle": f"자동 실행 · {tool_ms}ms" if status == "auto_ok" else f"{tool_ms}ms",
+                        "status": status,
+                        "detail": f"입력: {json.dumps(args, ensure_ascii=False)}\n\n{_compact_output(res)}",
+                    }
+                    steps.append(step_obj)
+                    send_event("step_done", step_obj)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc["id"],
+                        "content": json.dumps(res, ensure_ascii=False),
+                    })
+
+            if pending_created:
+                reply_text = f"실행 전에 확인이 필요합니다: {pending_created['summary']}"
+                break
+
+        if not reply_text:
+            reply_text = "처리를 완료했습니다."
+
+        total_ms = int((time.time() - started_all) * 1000)
+        session.history.append({"role": "user", "content": user_text})
+        session.history.append({"role": "assistant", "content": reply_text})
+
+        result_chips = []
+        seen_chips: set[str] = set()
+        for p in touched_files:
+            if p in seen_chips:
+                continue
+            meta = session.fs.get(p)
+            if meta and meta["type"] == "file":
+                seen_chips.add(p)
+                sz = file_size_bytes(meta)
+                result_chips.append({
+                    "path": p,
+                    "name": posixpath.basename(p),
+                    "mtime": meta["mtime"],
+                    "size": sz,
+                    "size_human": format_size(sz),
+                })
+                if len(result_chips) >= 5:
+                    break
+
+        result = {
+            "reply": reply_text,
+            "trace": trace,
+            "steps": steps,
+            "summary_line": _summarize_steps(steps),
+            "total_ms": total_ms,
+            "blocked": blocked_any,
+            "used_model": used_model,
+            "pending": session.pending,
+            "result_chips": result_chips,
+            "files": session.snapshot_tree(),
+            "can_undo": len(session.undo_stack) > 0,
+            "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
+        }
+        send_event("done", result)
+        return result
+
+
+class DemoHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        # 간결한 접속 로그
+        sys.stderr.write(f"[{datetime.now().strftime('%H:%M:%S')}] {self.address_string()} {format % args}\n")
+
+    def _send_json(self, obj: dict[str, Any], status: int = 200) -> None:
+        raw = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > 200_000:
+            return {}
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8"))
+
+    def _session(self) -> DemoSession:
+        return get_session(self.headers.get("X-Session-Id", "default"))
+
+    def do_GET(self) -> None:
+        if self.path in ("/", "/index.html"):
+            html_path = HERE / "index.html"
+            if not html_path.exists():
+                self.send_error(HTTPStatus.NOT_FOUND, "index.html missing")
+                return
+            data = html_path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if self.path == "/api/state":
+            sess = self._session()
+            with sess.lock:
+                self._send_json({
+                    "allowed_root": ALLOWED_ROOT,
+                    "model": load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL,
+                    "files": sess.snapshot_tree(),
+                    "pending": sess.pending,
+                    "can_undo": len(sess.undo_stack) > 0,
+                    "undo_label": sess.undo_stack[-1]["label"] if sess.undo_stack else None,
+                })
+            return
+
+        if self.path.startswith("/api/quick-chips"):
+            mode = "large" if "mode=large" in self.path else "recent"
+            sess = self._session()
+            with sess.lock:
+                self._send_json({
+                    "mode": mode,
+                    "chips": sess.quick_chips(mode=mode, limit=5),
+                })
+            return
+
+        if self.path == "/api/health":
+            self._send_json({"ok": True, "model": load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL})
+            return
+
+        self.send_error(HTTPStatus.NOT_FOUND)
+
+    def do_POST(self) -> None:
+        sess = self._session()
+        try:
+            body = self._read_json()
+        except Exception:
+            self._send_json({"error": "잘못된 JSON 요청입니다."}, status=400)
+            return
+
+        if self.path == "/api/chat":
+            text = (body.get("message") or "").strip()
+            if not text:
+                self._send_json({"error": "명령어를 입력해 주세요."}, status=400)
+                return
+            if len(text) > MAX_MESSAGE_CHARS:
+                self._send_json({"error": f"명령어는 {MAX_MESSAGE_CHARS}자 이내로 입력해 주세요."}, status=400)
+                return
+            reject_reason = sess.try_begin_turn()
+            if reject_reason:
+                self._send_json({"error": reject_reason}, status=429)
+                return
+            try:
+                res = run_agent_turn(sess, text)
+                self._send_json(res)
+            except urllib.error.URLError as e:
+                self._send_json({"error": f"학교 Qwen 서버에 연결할 수 없습니다(학교 와이파이 확인): {e}"}, status=502)
+            except Exception as e:
+                self._send_json({"error": f"처리 중 오류: {e}"}, status=500)
+            finally:
+                sess.end_turn()
+            return
+
+        if self.path == "/api/chat/stream":
+            text = (body.get("message") or "").strip()
+            if not text:
+                self._send_json({"error": "명령어를 입력해 주세요."}, status=400)
+                return
+            if len(text) > MAX_MESSAGE_CHARS:
+                self._send_json({"error": f"명령어는 {MAX_MESSAGE_CHARS}자 이내로 입력해 주세요."}, status=400)
+                return
+            reject_reason = sess.try_begin_turn()
+            if reject_reason:
+                self._send_json({"error": reject_reason}, status=429)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
+            def emit(etype: str, payload: dict[str, Any]) -> None:
+                chunk = f"event: {etype}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+                self.wfile.write(chunk)
+                self.wfile.flush()
+
+            try:
+                run_agent_turn(sess, text, emit=emit)
+            except urllib.error.URLError as e:
+                emit("error", {"error": f"학교 Qwen 서버에 연결할 수 없습니다(학교 와이파이 확인): {e}"})
+            except Exception as e:
+                emit("error", {"error": f"처리 중 오류: {e}"})
+            finally:
+                sess.end_turn()
+            return
+
+        if self.path == "/api/approve":
+            decision = body.get("decision", "approve")
+            with sess.lock:
+                if decision == "approve":
+                    res = sess.commit_pending()
+                else:
+                    sess.pending = None
+                    res = {"ok": True, "message": "요청을 취소했습니다. 파일은 변경되지 않았습니다."}
+                changed_chips = []
+                for p in sess.last_changed_paths:
+                    meta = sess.fs.get(p)
+                    if meta and meta["type"] == "file":
+                        sz = file_size_bytes(meta)
+                        changed_chips.append({
+                            "path": p,
+                            "name": posixpath.basename(p),
+                            "mtime": meta["mtime"],
+                            "size": sz,
+                            "size_human": format_size(sz),
+                        })
+                self._send_json({
+                    **res,
+                    "pending": sess.pending,
+                    "result_chips": changed_chips[:5] if len(changed_chips) <= 5 else [],
+                    "files": sess.snapshot_tree(),
+                    "can_undo": len(sess.undo_stack) > 0,
+                    "undo_label": sess.undo_stack[-1]["label"] if sess.undo_stack else None,
+                })
+            return
+
+        if self.path == "/api/quick-move":
+            path = (body.get("path") or "").strip()
+            with sess.lock:
+                res = sess.quick_move_to_archive(path)
+                self._send_json({
+                    **res,
+                    "pending": sess.pending,
+                    "files": sess.snapshot_tree(),
+                    "can_undo": len(sess.undo_stack) > 0,
+                    "undo_label": sess.undo_stack[-1]["label"] if sess.undo_stack else None,
+                })
+            return
+
+        if self.path == "/api/undo":
+            with sess.lock:
+                res = sess.undo()
+                self._send_json({
+                    **res,
+                    "pending": sess.pending,
+                    "files": sess.snapshot_tree(),
+                    "can_undo": len(sess.undo_stack) > 0,
+                    "undo_label": sess.undo_stack[-1]["label"] if sess.undo_stack else None,
+                })
+            return
+
+        if self.path == "/api/reset":
+            with sess.lock:
+                sess.reset()
+                self._send_json({
+                    "ok": True,
+                    "message": "가상 폴더를 초기 상태로 되돌렸습니다.",
+                    "pending": None,
+                    "files": sess.snapshot_tree(),
+                    "can_undo": False,
+                    "undo_label": None,
+                })
+            return
+
+        self.send_error(HTTPStatus.NOT_FOUND)
+
+
+def detect_lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def main() -> None:
+    global MAX_CONCURRENT_LLM, _llm_semaphore, _provider_mode
+    ap = argparse.ArgumentParser(description="Symbio 웹 체험판 서버")
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--max-concurrent", type=int, default=MAX_CONCURRENT_LLM, help="동시 LLM 호출 최대 수 (기본 2)")
+    ap.add_argument("--provider", choices=("auto", "qwen", "groq"), default="auto", help="LLM 모드 (auto|qwen|groq)")
+    args = ap.parse_args()
+
+    MAX_CONCURRENT_LLM = max(1, min(args.max_concurrent, 10))
+    _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
+    _provider_mode = args.provider
+
+    lan_ip = detect_lan_ip()
+    server = ThreadingHTTPServer((args.host, args.port), DemoHandler)
+    primary_label = f"Groq {GROQ_MODEL}" if _provider_mode in ("auto", "groq") else f"학교 {load_qwen_env().get('SCHOOL_QWEN_MODEL') or DEFAULT_MODEL}"
+    print(f"Symbio 웹 체험판 실행 중 (우선 모델: {primary_label}, 모드: {_provider_mode}, 동시호출 상한: {MAX_CONCURRENT_LLM})")
+    print(f"  내 맥북 접속:      http://127.0.0.1:{args.port}")
+    print(f"  학교 와이파이 공유: http://{lan_ip}:{args.port}")
+    sys.stdout.flush()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n종료합니다.")
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

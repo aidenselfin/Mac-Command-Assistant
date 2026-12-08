@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Symbio — macOS 백그라운드 파일 비서 체험</title>
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<style>
+  :root {
+    --surface: #ffffff;
+    --surface-subtle: rgba(255, 255, 255, 0.62);
+    --surface-hover: rgba(24, 24, 27, 0.055);
+    --chip-bg: rgba(255, 255, 255, 0.92);
+    --border: rgba(24, 24, 27, 0.09);
+    --border-strong: rgba(24, 24, 27, 0.16);
+    --ink: #18181b;
+    --ink-2: #3f444c;
+    --ink-3: #6b7280;
+    --accent-blue: #2563eb;
+    --accent-blue-soft: rgba(37, 99, 235, 0.1);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.1);
+    --success: #15803d;
+    --success-soft: rgba(21, 128, 61, 0.12);
+    --warn: #b45309;
+    --warn-soft: rgba(180, 83, 9, 0.12);
+    --shadow-chip: 0 14px 36px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.1);
+    --shadow-menu: 0 16px 38px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.08);
+    /* Native Symbio ChipStyle geometry */
+    --chip-w: 350px;
+    --chip-h: 44px;
+    --chip-r: 14px;
+    --chip-m: 16px;
+    --chip-gap: 8px;
+    --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: var(--font);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* ===== Authentic macOS Atmospheric Wallpaper (Sonoma / Sequoia daylight coastal horizon) ===== */
+  .wallpaper {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 95% 65% at 78% 18%, rgba(251, 211, 165, 0.55) 0%, transparent 58%),
+      radial-gradient(ellipse 85% 60% at 18% 82%, rgba(29, 78, 122, 0.72) 0%, transparent 62%),
+      radial-gradient(ellipse 75% 55% at 85% 84%, rgba(18, 92, 108, 0.68) 0%, transparent 60%),
+      radial-gradient(ellipse 90% 50% at 45% 42%, rgba(125, 178, 214, 0.55) 0%, transparent 65%),
+      linear-gradient(162deg, #1b365d 0%, #2f608d 28%, #6a99ba 54%, #c2b6ab 76%, #2c5574 100%);
+    overflow: hidden;
+  }
+  /* Layered soft mountain/wave silhouettes like macOS default wallpapers */
+  .wallpaper svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  button { font-family: inherit; color: inherit; }
+
+  svg.ic {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  svg.ic-sm { width: 13px; height: 13px; }
+
+  .kbd {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(24, 24, 27, 0.06);
+    border: 1px solid rgba(24, 24, 27, 0.12);
+    color: var(--ink-2);
+    line-height: 1.4;
+  }
+
+  /* ===== Authentic macOS Top Menu Bar ===== */
+  .menubar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 28px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(20, 30, 48, 0.34);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    z-index: 50;
+    user-select: none;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.94);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  }
+  .menubar-left, .menubar-right {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .menubar-apple {
+    display: inline-flex;
+    align-items: center;
+    opacity: 0.95;
+  }
+  .menubar-app { font-weight: 700; letter-spacing: -0.01em; }
+  .menubar-item { color: rgba(255, 255, 255, 0.86); font-weight: 500; font-size: 12px; }
+  .menubar-sys {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    opacity: 0.88;
+  }
+  .menubar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    cursor: pointer;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: background 0.14s;
+  }
+  .menubar-btn:hover { background: rgba(255, 255, 255, 0.18); }
+  .menubar-btn.active { background: rgba(255, 255, 255, 0.24); }
+  .menubar-btn.undo-ready {
+    background: rgba(251, 191, 36, 0.28);
+    border-color: rgba(253, 224, 71, 0.5);
+    color: #fef9c3;
+  }
+  .menubar-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+  .status-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 6px rgba(74, 222, 128, 0.65);
+  }
+  .status-dot.busy {
+    background: #60a5fa;
+    animation: pulseDot 1s infinite ease-in-out;
+  }
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
+  .menubar-clock {
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.94);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Menu Bar Dropdown */
+  .menubar-popover {
+    position: fixed;
+    top: 34px;
+    right: 14px;
+    width: 268px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 12px;
+    box-shadow: var(--shadow-menu);
+    padding: 8px;
+    z-index: 90;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    animation: popIn 0.14s ease-out;
+  }
+  .menubar-popover.open { display: flex; }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .pop-header {
+    padding: 6px 8px 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  .pop-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .pop-sub {
+    font-size: 11px;
+    color: var(--ink-3);
+    margin-top: 3px;
+    font-family: var(--mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pop-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 8px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+  }
+  .pop-row:hover { background: rgba(24, 24, 27, 0.06); }
+  .pop-row-left { display: inline-flex; align-items: center; gap: 8px; }
+  .pop-divider { height: 1px; background: var(--border); margin: 4px 6px; }
+  .side-count { font-size: 11px; font-family: var(--mono); color: var(--ink-3); }
+
+  /* ===== Desktop Stage & Translucent Background Folder Visualizer (NOT a real app window!) ===== */
+  .desktop {
+    position: relative;
+    z-index: 1;
+    height: 100dvh;
+    padding: 46px 24px 96px;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+  }
+
+  .bg-visualizer {
+    width: 100%;
+    max-width: 880px;
+    background: rgba(255, 255, 255, 0.68);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    border: 1.5px dashed rgba(255, 255, 255, 0.82);
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  .viz-banner {
+    padding: 10px 16px;
+    border-bottom: 1px dashed rgba(24, 24, 27, 0.12);
+    background: rgba(255, 255, 255, 0.42);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .viz-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .viz-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(24, 24, 27, 0.08);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .viz-path {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .viz-hint {
+    font-size: 11.5px;
+    color: var(--ink-2);
+  }
+  .viz-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .viz-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 27px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(24, 24, 27, 0.12);
+    background: rgba(255, 255, 255, 0.65);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .viz-btn:hover { background: rgba(255, 255, 255, 0.92); color: var(--ink); }
+
+  .viz-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 265px;
+  }
+
+  .file-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px dashed rgba(24, 24, 27, 0.12);
+  }
+  .file-cols {
+    display: grid;
+    grid-template-columns: 1fr 72px 88px;
+    gap: 10px;
+    padding: 7px 16px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-3);
+    border-bottom: 1px solid rgba(24, 24, 27, 0.07);
+    user-select: none;
+  }
+  .file-cols span:nth-child(2), .file-cols span:nth-child(3) { text-align: right; }
+
+  .file-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .file-row {
+    display: grid;
+    grid-template-columns: 1fr 72px 88px;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background 0.12s, border-color 0.2s;
+  }
+  .file-row:hover { background: rgba(255, 255, 255, 0.55); }
+  .file-row.selected {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(37, 99, 235, 0.28);
+  }
+  .file-row.highlighted {
+    background: rgba(220, 252, 231, 0.78);
+    border-color: rgba(21, 128, 61, 0.35);
+    animation: rowFlash 1.4s ease-out;
+  }
+  @keyframes rowFlash {
+    0% { box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.22); }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+  .file-name-cell { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .file-icon-wrap {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.75);
+    color: var(--ink-2);
+    border: 1px solid rgba(24, 24, 27, 0.08);
+  }
+  .file-icon-wrap.is-dir { background: rgba(37, 99, 235, 0.12); color: var(--accent-blue); border-color: rgba(37, 99, 235, 0.2); }
+  .file-icon-wrap.is-dmg { background: rgba(180, 83, 9, 0.11); color: var(--warn); border-color: rgba(180, 83, 9, 0.18); }
+  .file-icon-wrap.is-pdf { background: rgba(220, 38, 38, 0.1); color: var(--danger); border-color: rgba(220, 38, 38, 0.18); }
+  .file-icon-wrap.is-img { background: rgba(21, 128, 61, 0.1); color: var(--success); border-color: rgba(21, 128, 61, 0.18); }
+
+  .file-name-text { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recent-pill {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(24, 24, 27, 0.07);
+    color: var(--ink-2);
+    flex-shrink: 0;
+  }
+  .file-size, .file-date {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .preview-pane {
+    background: rgba(255, 255, 255, 0.3);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 14px;
+    gap: 8px;
+  }
+  .preview-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-3);
+    letter-spacing: 0.03em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .guard-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--success);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .preview-name { font-size: 13px; font-weight: 700; color: var(--ink); word-break: break-all; line-height: 1.35; }
+  .preview-meta { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+  .preview-card {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: rgba(255, 255, 255, 0.65);
+    border: 1px solid rgba(24, 24, 27, 0.08);
+    border-radius: 10px;
+    padding: 11px;
+  }
+  .preview-body { margin: 0; font-family: var(--font); font-size: 12px; line-height: 1.6; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
+
+  /* ===== Authentic macOS Dock (centered at bottom, between the two Symbio chip stacks) ===== */
+  .mac-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    padding: 6px 10px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.42);
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 40;
+    user-select: none;
+  }
+  .dock-app {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    position: relative;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 0.15s ease-out;
+  }
+  .dock-app:hover { transform: translateY(-4px) scale(1.08); }
+  .dock-app.finder-ic { background: linear-gradient(180deg, #56b4ff 0%, #1d74f5 100%); }
+  .dock-app.safari-ic { background: linear-gradient(180deg, #60c5ff 0%, #2563eb 100%); }
+  .dock-app.mail-ic { background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); }
+  .dock-app.notes-ic { background: linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%); }
+  .dock-app.term-ic { background: linear-gradient(180deg, #3f3f46 0%, #18181b 100%); }
+  .dock-app.symbio-ic { background: linear-gradient(180deg, #27272a 0%, #09090b 100%); cursor: pointer; }
+  .dock-app.running::after {
+    content: "";
+    position: absolute;
+    bottom: -5px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.9);
+  }
+  .dock-sep {
+    width: 1px;
+    height: 26px;
+    background: rgba(255, 255, 255, 0.35);
+    margin: 0 2px;
+  }
+
+  /* ===== BOTTOM-LEFT STACK (Native Symbio: Toast/ChoiceChips + 44px Input Chip) ===== */
+  .bl-stack {
+    position: fixed;
+    left: var(--chip-m);
+    bottom: var(--chip-m);
+    width: min(var(--chip-w), calc(100vw - 32px));
+    display: flex;
+    flex-direction: column;
+    gap: var(--chip-gap);
+    z-index: 65;
+    pointer-events: none;
+  }
+  .bl-stack > * { pointer-events: auto; }
+
+  .hud-chip {
+    background: var(--chip-bg);
+    backdrop-filter: blur(28px) saturate(160%);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: var(--chip-r);
+    box-shadow: var(--shadow-chip);
+    overflow: hidden;
+    display: none;
+    flex-direction: column;
+    max-height: 52dvh;
+    animation: chipUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .hud-chip.open { display: flex; }
+  @keyframes chipUp {
+    from { opacity: 0; transform: translateY(8px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .hud-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(248, 247, 244, 0.78);
+  }
+  .hud-head-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .hud-command { font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-head-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .hud-elapsed { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+  .icon-x {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .icon-x:hover { background: rgba(24, 24, 27, 0.07); color: var(--ink); }
+
+  .hud-body {
+    padding: 10px 12px 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .steps-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    align-self: flex-start;
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(24, 24, 27, 0.04);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .steps-toggle:hover { background: rgba(24, 24, 27, 0.08); color: var(--ink); }
+  .steps-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-left: 9px;
+    border-left: 1.5px solid var(--border-strong);
+    margin-left: 3px;
+  }
+  .steps-list.collapsed { display: none; }
+  .step-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .step-row:hover { background: rgba(24, 24, 27, 0.04); }
+  .step-row.status-blocked { color: var(--danger); }
+  .step-row.status-approval_required { color: var(--warn); }
+  .step-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .step-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step-sub { font-family: var(--mono); font-size: 10px; color: var(--ink-3); flex-shrink: 0; }
+  .step-detail {
+    display: none;
+    margin: 2px 4px 5px 18px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: rgba(24, 24, 27, 0.04);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+  .step-item.open .step-detail { display: block; }
+
+  .hud-reply { font-size: 13px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+  .hud-reply.blocked {
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--danger-soft);
+    border: 1px solid rgba(220, 38, 38, 0.22);
+    color: #991b1b;
+    font-weight: 500;
+  }
+
+  .choice-box { display: flex; flex-direction: column; gap: 7px; }
+  .choice-question { font-size: 12.5px; font-weight: 700; color: var(--ink); line-height: 1.4; }
+  .choice-box.danger .choice-question { color: var(--danger); }
+  .choice-preview {
+    background: rgba(24, 24, 27, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 9px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    max-height: 110px;
+    overflow-y: auto;
+  }
+  .choice-list { display: flex; flex-direction: column; gap: 5px; }
+  .choice-row-btn {
+    width: 100%;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(24, 24, 27, 0.04);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+  }
+  .choice-row-btn:hover { background: rgba(24, 24, 27, 0.08); border-color: var(--border-strong); }
+  .choice-row-btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .choice-row-btn.primary:hover { opacity: 0.9; }
+  .choice-box.danger .choice-row-btn.primary { background: var(--danger); border-color: var(--danger); }
+  .choice-num { font-family: var(--mono); font-size: 11px; opacity: 0.65; width: 12px; }
+
+  .btn-undo-inline {
+    align-self: flex-start;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(180, 83, 9, 0.25);
+    background: var(--warn-soft);
+    color: var(--warn);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .quick-prompts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .quick-pill {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    background: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(16px);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    transition: all 0.12s;
+  }
+  .quick-pill:hover { background: #fff; transform: translateY(-1px); }
+
+  .input-chip {
+    height: var(--chip-h);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 6px 0 8px;
+    border-radius: var(--chip-r);
+    background: var(--chip-bg);
+    backdrop-filter: blur(28px) saturate(160%);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: var(--shadow-chip);
+    transition: box-shadow 0.15s;
+  }
+  .input-chip:focus-within {
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28), 0 0 0 2.5px rgba(255, 255, 255, 0.9);
+  }
+  .mic-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: rgba(24, 24, 27, 0.04);
+    color: var(--ink-2);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .mic-btn:hover { background: rgba(24, 24, 27, 0.08); color: var(--ink); }
+  .mic-btn.recording {
+    background: var(--danger-soft);
+    border-color: rgba(220, 38, 38, 0.35);
+    color: var(--danger);
+  }
+  .command-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+    outline: none;
+  }
+  .command-input::placeholder { color: var(--ink-3); font-weight: 400; }
+  .send-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    border: none;
+    background: var(--ink);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .send-btn:hover:not(:disabled) { opacity: 0.88; }
+  .send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .spinner {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    border: 1.8px solid rgba(24, 24, 27, 0.16);
+    border-top-color: var(--ink);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ===== BOTTOM-RIGHT STACK (Native Symbio FileBox: individual 350×44 draggable chips) ===== */
+  .br-filebox {
+    position: fixed;
+    right: var(--chip-m);
+    bottom: var(--chip-m);
+    width: min(var(--chip-w), calc(100vw - 32px));
+    display: none;
+    flex-direction: column;
+    gap: var(--chip-gap);
+    z-index: 65;
+  }
+  .br-filebox.open { display: flex; }
+
+  .filebox-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.36);
+    backdrop-filter: blur(12px);
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.94);
+  }
+  .filebox-clear {
+    border: none;
+    background: transparent;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  .filebox-clear:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+
+  .filebox-stack { display: flex; flex-direction: column; gap: var(--chip-gap); }
+
+  .file-chip-pill {
+    height: var(--chip-h);
+    padding: 0 10px 0 12px;
+    border-radius: var(--chip-r);
+    background: var(--chip-bg);
+    backdrop-filter: blur(28px) saturate(160%);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: var(--shadow-chip);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: grab;
+    user-select: none;
+    animation: chipUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.12s, box-shadow 0.14s;
+  }
+  .file-chip-pill:hover { transform: translateY(-1px); box-shadow: 0 16px 38px rgba(15, 23, 42, 0.25); }
+  .file-chip-pill:active { cursor: grabbing; transform: scale(0.99); }
+  .file-chip-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+  .file-chip-name { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-chip-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .file-chip-size { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+
+  /* ===== History Drawer ===== */
+  .history-drawer {
+    position: fixed;
+    top: 40px;
+    right: 16px;
+    bottom: 92px;
+    width: 330px;
+    max-width: calc(100vw - 32px);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(26px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 14px;
+    box-shadow: var(--shadow-chip);
+    z-index: 75;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    animation: popIn 0.16s ease-out;
+  }
+  .history-drawer.open { display: flex; }
+  .history-head {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .history-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .history-item {
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: rgba(24, 24, 27, 0.04);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .history-q { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  .history-a { font-size: 12px; line-height: 1.5; color: var(--ink-2); white-space: pre-wrap; }
+  .history-time { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+
+  /* ===== Drop Dock ===== */
+  .drop-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translate(-50%, 30px);
+    padding: 8px;
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(22px);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: var(--shadow-chip);
+    z-index: 95;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.18s ease-out, opacity 0.18s ease-out;
+  }
+  .drop-dock.visible { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  .drop-zone {
+    min-width: 240px;
+    padding: 12px 22px;
+    border-radius: 10px;
+    border: 1.5px dashed var(--border-strong);
+    background: rgba(24, 24, 27, 0.03);
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    transition: all 0.14s;
+  }
+  .drop-zone.over { border-color: var(--accent-blue); background: var(--accent-blue-soft); color: var(--accent-blue); transform: scale(1.02); }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    top: 40px;
+    left: 50%;
+    transform: translate(-50%, -12px);
+    background: rgba(24, 24, 27, 0.92);
+    backdrop-filter: blur(12px);
+    color: #fff;
+    padding: 9px 15px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.28);
+    z-index: 100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s, transform 0.18s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* Responsive */
+  @media (max-width: 1080px) {
+    .mac-dock { display: none; }
+  }
+  @media (max-width: 860px) {
+    .desktop { padding: 38px 10px 116px; }
+    .viz-body { grid-template-columns: 1fr; }
+    .preview-pane { display: none; }
+    .menubar-item, .menubar-sys { display: none; }
+    .br-filebox { bottom: 72px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Authentic macOS Atmospheric Wallpaper ===== -->
+<div class="wallpaper" aria-hidden="true">
+  <svg viewBox="0 0 1440 900" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="ridge1" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#e8c7a3" stop-opacity="0.34"/>
+        <stop offset="55%" stop-color="#608eb0" stop-opacity="0.45"/>
+        <stop offset="100%" stop-color="#1d3e5e" stop-opacity="0.72"/>
+      </linearGradient>
+      <linearGradient id="ridge2" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0%" stop-color="#2c587c" stop-opacity="0.58"/>
+        <stop offset="100%" stop-color="#132942" stop-opacity="0.82"/>
+      </linearGradient>
+      <linearGradient id="ridge3" x1="0.2" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#1f4966" stop-opacity="0.62"/>
+        <stop offset="100%" stop-color="#0d1e30" stop-opacity="0.88"/>
+      </linearGradient>
+    </defs>
+    <path d="M0,470 C240,380 460,520 760,420 C1040,330 1240,390 1440,340 L1440,900 L0,900 Z" fill="url(#ridge1)"/>
+    <path d="M0,590 C300,510 540,650 860,545 C1120,460 1290,530 1440,490 L1440,900 L0,900 Z" fill="url(#ridge2)"/>
+    <path d="M0,730 C280,670 600,770 940,680 C1180,620 1320,670 1440,645 L1440,900 L0,900 Z" fill="url(#ridge3)"/>
+  </svg>
+</div>
+
+<!-- ===== Authentic macOS Top Menu Bar ===== -->
+<nav class="menubar" aria-label="macOS 메뉴 막대">
+  <div class="menubar-left">
+    <span class="menubar-apple" aria-hidden="true">
+      <svg width="13" height="15" viewBox="0 0 170 170" fill="currentColor"><path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.93-9.21-10.72-19.93-14.38-32.16-3.66-12.23-5.49-23.94-5.49-35.13 0-13.09 3.28-24.21 9.85-33.36 6.57-9.15 14.79-13.86 24.67-14.12 4.85 0 10.56 1.54 17.13 4.61 6.57 3.08 10.79 4.64 12.66 4.64 1.45 0 6.08-1.82 13.88-5.45 7.8-3.63 14.38-5.14 19.74-4.53 14.57 1.18 25.52 6.91 32.85 17.18-13.03 7.91-19.44 18.96-19.22 33.15.22 11.06 4.24 20.26 12.06 27.6 5.36 5.09 11.65 8.15 18.87 9.18-1.52 4.66-3.28 9.03-5.29 13.11zM119.22 31.02c0 8.59-3.14 16.61-9.41 24.06-7.55 8.81-16.71 13.89-26.67 13.09-.13-1.05-.21-2.16-.21-3.34 0-8.24 3.59-17.04 10.76-25.13 3.43-3.93 7.79-7.2 13.08-9.81 5.29-2.61 10.29-4.05 15-4.31.19 1.84.28 3.66.28 5.44z"/></svg>
+    </span>
+    <span class="menubar-app">Finder</span>
+    <span class="menubar-item">파일</span>
+    <span class="menubar-item">편집</span>
+    <span class="menubar-item">보기</span>
+    <span class="menubar-item">이동</span>
+    <span class="menubar-item">윈도우</span>
+    <span class="menubar-item">도움말</span>
+  </div>
+  <div class="menubar-right">
+    <button type="button" class="menubar-btn" id="undoBtn" disabled title="방금 실행한 파일 변경을 되돌립니다">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      <span>실행 취소</span>
+    </button>
+    <button type="button" class="menubar-btn" id="symbioMenuBtn" title="Symbio 백그라운드 메뉴">
+      <span class="status-dot" id="statusDot"></span>
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      <span>Symbio</span>
+    </button>
+    <span class="menubar-sys" aria-hidden="true">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>
+    </span>
+    <span class="menubar-clock" id="menuClock"></span>
+  </div>
+</nav>
+
+<!-- Symbio Menu Bar Dropdown -->
+<div class="menubar-popover" id="symbioPopover" role="menu">
+  <div class="pop-header">
+    <div class="pop-title">
+      <span>Symbio 백그라운드 실행 중</span>
+      <span class="kbd">오른쪽 ⌥</span>
+    </div>
+    <div class="pop-sub" id="modelLabel">연결 확인 중…</div>
+  </div>
+  <button type="button" class="pop-row" id="popRecentBtn">
+    <span class="pop-row-left">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+      <span>최근 파일 칩 띄우기</span>
+    </span>
+    <span class="kbd">⌘⇧R</span>
+  </button>
+  <button type="button" class="pop-row" id="popHistoryBtn">
+    <span class="pop-row-left">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      <span>이전 실행 기록 보기</span>
+    </span>
+    <span class="side-count" id="popHistoryCount">0</span>
+  </button>
+  <div class="pop-divider"></div>
+  <button type="button" class="pop-row" id="popResetBtn">
+    <span class="pop-row-left">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+      <span>가상 폴더 초기화</span>
+    </span>
+  </button>
+</div>
+
+<!-- ===== Center: Translucent Background Folder Visualizer (NOT a real open window) ===== -->
+<main class="desktop">
+  <section class="bg-visualizer" aria-label="가상 백그라운드 폴더 시각화">
+    <div class="viz-banner">
+      <div class="viz-banner-left">
+        <span class="viz-tag">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          백그라운드 폴더 시각화
+        </span>
+        <span class="viz-path">~/Downloads</span>
+        <span class="viz-hint">실제 앱에서는 창을 열지 않고 백그라운드에서 변경됩니다</span>
+      </div>
+      <div class="viz-tools">
+        <button type="button" class="viz-btn" id="recentChipsBtn" title="macOS 앱에서는 ⌘⇧R 단축키로 오른쪽 아래에 칩을 띄웁니다">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          <span>최근 칩</span>
+          <span class="kbd">⌘⇧R</span>
+        </button>
+        <button type="button" class="viz-btn" id="historyBtn" title="지금까지 실행한 Symbio 명령 기록">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>기록 <span id="historyBadge" style="font-family:var(--mono);">0</span></span>
+        </button>
+        <button type="button" class="viz-btn" id="resetBtn" title="가상 폴더를 처음 상태로 초기화합니다">
+          <span>초기화</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="viz-body">
+      <div class="file-pane">
+        <div class="file-cols">
+          <span>이름 (<span id="downloadsCount">0</span>)</span>
+          <span>크기</span>
+          <span>수정일</span>
+        </div>
+        <div class="file-list" id="fileList"></div>
+      </div>
+
+      <aside class="preview-pane" aria-label="파일 내용 확인">
+        <div class="preview-label">
+          <span>파일 내용 확인</span>
+          <span class="guard-inline">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            허용 폴더 경계
+          </span>
+        </div>
+        <div class="preview-name" id="previewName">파일을 누르면 내용이 보입니다</div>
+        <div class="preview-meta" id="previewMtime">데모용 가상 파일시스템 · 접속자별 독립 환경</div>
+        <div class="preview-card">
+          <pre class="preview-body" id="previewBody">이 영역은 실제 앱 창이 아니라, 백그라운드에서 파일이 어떻게 바뀌는지 보여 주는 시각화 뷰입니다.
+
+• 왼쪽 아래 칩에 말하듯 명령
+• 정리·삭제·이동 전 왼쪽 아래 승인 칩 확인
+• 결과 파일과 최근 파일은 오른쪽 아래 드래그 칩으로 표시</pre>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<!-- ===== Authentic macOS Dock (centered at bottom) ===== -->
+<div class="mac-dock" aria-hidden="true">
+  <div class="dock-app finder-ic running" title="Finder">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 9v2m6-2v2M8.5 15c1.1 1 2.2 1.5 3.5 1.5s2.4-.5 3.5-1.5"/></svg>
+  </div>
+  <div class="dock-app safari-ic" title="Safari">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" stroke="none"/></svg>
+  </div>
+  <div class="dock-app mail-ic" title="Mail">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
+  </div>
+  <div class="dock-app notes-ic" title="Notes">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+  </div>
+  <div class="dock-app term-ic" title="Terminal">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+  </div>
+  <div class="dock-sep"></div>
+  <div class="dock-app symbio-ic running" id="dockSymbio" title="Symbio (백그라운드 실행 중)">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+  </div>
+</div>
+
+<!-- ===== BOTTOM-LEFT STACK (Native Symbio: Toast/ChoiceChips + 44px Input Chip) ===== -->
+<section class="bl-stack" aria-label="Symbio 왼쪽 아래 칩">
+  <div class="hud-chip" id="hudCard">
+    <div class="hud-head">
+      <div class="hud-head-left">
+        <span id="hudSpinner"></span>
+        <span class="hud-command" id="hudCommand"></span>
+      </div>
+      <div class="hud-head-right">
+        <span class="hud-elapsed" id="hudElapsed"></span>
+        <button type="button" class="icon-x" id="hudClose" title="닫기 (Esc)">
+          <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="hud-body" id="hudBody"></div>
+  </div>
+
+  <div class="quick-prompts">
+    <button type="button" class="quick-pill" data-prompt="다운로드 폴더 파일들 종류별로 폴더 만들어서 정리해줘">종류별로 정리해줘</button>
+    <button type="button" class="quick-pill" data-prompt="중복되거나 오래돼서 안 쓰는 쓸데없는 파일들 삭제해줘">안 쓴 파일 삭제해줘</button>
+  </div>
+
+  <form class="input-chip" id="chatForm">
+    <button type="button" class="mic-btn" id="micBtn" title="음성 입력 (macOS 앱에서는 오른쪽 ⌥)">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      <span class="kbd">⌥</span>
+    </button>
+    <input
+      type="text"
+      class="command-input"
+      id="chatInput"
+      placeholder="Symbio에게 말하듯 명령하세요…"
+      autocomplete="off"
+    />
+    <button type="submit" class="send-btn" id="sendBtn" title="실행 (Enter)">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+    </button>
+  </form>
+</section>
+
+<!-- ===== BOTTOM-RIGHT STACK (Native Symbio FileBox: individual 350×44 draggable chips) ===== -->
+<aside class="br-filebox" id="fileBox" aria-label="오른쪽 아래 파일 드래그 칩">
+  <div class="filebox-meta">
+    <span id="fileBoxTitle">최근 파일 칩 · ⌘⇧R</span>
+    <button type="button" class="filebox-clear" id="fileBoxClear">모두 닫기</button>
+  </div>
+  <div class="filebox-stack" id="fileBoxStack"></div>
+</aside>
+
+<!-- ===== History Drawer ===== -->
+<aside class="history-drawer" id="historyDrawer" aria-label="실행 기록">
+  <div class="history-head">
+    <span>실행 기록</span>
+    <button type="button" class="icon-x" id="historyClose" title="닫기">
+      <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <div class="history-list" id="historyList">
+    <div style="font-size:12px;color:var(--ink-3);padding:8px 2px;">아직 실행한 명령이 없습니다.</div>
+  </div>
+</aside>
+
+<!-- ===== Drop Dock (appears while dragging a chip) ===== -->
+<div class="drop-dock" id="dropDock">
+  <div class="drop-zone" data-drop="sandbox">드래그 앤 드롭 공간</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  let sid = localStorage.getItem("symbio_demo_sid");
+  if (!sid) {
+    sid = "u_" + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem("symbio_demo_sid", sid);
+  }
+
+  const menuClock = document.getElementById("menuClock");
+  const statusDot = document.getElementById("statusDot");
+  const symbioMenuBtn = document.getElementById("symbioMenuBtn");
+  const symbioPopover = document.getElementById("symbioPopover");
+  const modelLabel = document.getElementById("modelLabel");
+  const undoBtn = document.getElementById("undoBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const popResetBtn = document.getElementById("popResetBtn");
+  const popRecentBtn = document.getElementById("popRecentBtn");
+  const popHistoryBtn = document.getElementById("popHistoryBtn");
+  const popHistoryCount = document.getElementById("popHistoryCount");
+  const recentChipsBtn = document.getElementById("recentChipsBtn");
+  const downloadsCount = document.getElementById("downloadsCount");
+  const fileListEl = document.getElementById("fileList");
+  const previewNameEl = document.getElementById("previewName");
+  const previewMtimeEl = document.getElementById("previewMtime");
+  const previewBodyEl = document.getElementById("previewBody");
+  const dockSymbio = document.getElementById("dockSymbio");
+
+  const hudCard = document.getElementById("hudCard");
+  const hudSpinner = document.getElementById("hudSpinner");
+  const hudCommand = document.getElementById("hudCommand");
+  const hudElapsed = document.getElementById("hudElapsed");
+  const hudClose = document.getElementById("hudClose");
+  const hudBody = document.getElementById("hudBody");
+
+  const chatForm = document.getElementById("chatForm");
+  const chatInput = document.getElementById("chatInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const micBtn = document.getElementById("micBtn");
+
+  const fileBox = document.getElementById("fileBox");
+  const fileBoxTitle = document.getElementById("fileBoxTitle");
+  const fileBoxStack = document.getElementById("fileBoxStack");
+  const fileBoxClear = document.getElementById("fileBoxClear");
+
+  const historyBtn = document.getElementById("historyBtn");
+  const historyBadge = document.getElementById("historyBadge");
+  const historyDrawer = document.getElementById("historyDrawer");
+  const historyClose = document.getElementById("historyClose");
+  const historyList = document.getElementById("historyList");
+  const dropDock = document.getElementById("dropDock");
+  const toastEl = document.getElementById("toast");
+
+  let currentFiles = [];
+  let selectedPath = null;
+  let busy = false;
+  let draggingChip = null;
+  let toastTimer = null;
+  let historyRecords = [];
+  let fileBoxItems = [];
+
+  function updateClock() {
+    const now = new Date();
+    const datePart = now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+    const timePart = now.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+    menuClock.textContent = `${datePart} ${timePart}`;
+  }
+  updateClock();
+  setInterval(updateClock, 15000);
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3000);
+  }
+
+  function formatNowTime() {
+    return new Date().toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+  }
+
+  function formatDuration(ms) {
+    if (ms < 1000) return `${ms}ms`;
+    const sec = ms / 1000;
+    return sec < 60 ? `${sec.toFixed(1)}초` : `${Math.floor(sec / 60)}분 ${Math.round(sec % 60)}초`;
+  }
+
+  function fileIconSvg(item) {
+    if (item.type === "dir") {
+      return {
+        cls: "is-dir",
+        svg: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>`,
+      };
+    }
+    const name = (item.name || "").toLowerCase();
+    if (name.endsWith(".dmg") || name.endsWith(".pkg")) {
+      return { cls: "is-dmg", svg: `<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>` };
+    }
+    if (name.endsWith(".pdf")) {
+      return { cls: "is-pdf", svg: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>` };
+    }
+    if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")) {
+      return { cls: "is-img", svg: `<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>` };
+    }
+    return { cls: "", svg: `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>` };
+  }
+
+  function stepIconSvg(step) {
+    if (step.status === "running") return `<span class="spinner" style="width:11px;height:11px;"></span>`;
+    if (step.status === "blocked") {
+      return `<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>`;
+    }
+    if (step.status === "approval_required") {
+      return `<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+    }
+    if (step.kind === "llm") {
+      return `<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`;
+    }
+    return `<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`;
+  }
+
+  async function api(path, method = "GET", body = null) {
+    const opts = {
+      method,
+      headers: { "X-Session-Id": sid, "Content-Type": "application/json" },
+    };
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(path, opts);
+    const data = await res.json().catch(() => ({ error: "응답 파싱 실패" }));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  function updateUndoState(canUndo, label) {
+    undoBtn.disabled = !canUndo;
+    undoBtn.classList.toggle("undo-ready", !!canUndo);
+    undoBtn.title = canUndo ? `되돌리기: ${label || "마지막 작업"}` : "되돌릴 작업이 없습니다";
+  }
+
+  function addHistory(question, answer) {
+    historyRecords.unshift({ q: question, a: answer, time: formatNowTime() });
+    historyBadge.textContent = String(historyRecords.length);
+    popHistoryCount.textContent = String(historyRecords.length);
+    historyList.innerHTML = historyRecords.map(item => `
+      <div class="history-item">
+        <div class="history-q">${escapeHtml(item.q)}</div>
+        <div class="history-a">${escapeHtml(item.a)}</div>
+        <div class="history-time">${escapeHtml(item.time)}</div>
+      </div>
+    `).join("");
+  }
+
+  function showFilePreview(item) {
+    if (!item) return;
+    if (item.type === "file") {
+      previewNameEl.textContent = item.name;
+      previewMtimeEl.textContent = `${item.path} · ${item.size_human || item.size + "B"} · ${item.mtime}`;
+      previewBodyEl.textContent = item.content || "(빈 파일)";
+    } else {
+      const children = currentFiles.filter(f => f.parent === item.path);
+      previewNameEl.textContent = item.name;
+      previewMtimeEl.textContent = `${item.path} · 폴더 · 항목 ${children.length}개`;
+      previewBodyEl.textContent = children.length
+        ? children.map(f => "• " + f.name).join("\n")
+        : "(비어 있는 폴더)";
+    }
+  }
+
+  function renderFiles(files) {
+    currentFiles = files || [];
+    const onlyFiles = currentFiles.filter(f => f.type === "file");
+    downloadsCount.textContent = String(onlyFiles.length);
+
+    let newestPath = null;
+    if (onlyFiles.length) {
+      newestPath = [...onlyFiles].sort((a, b) => b.mtime.localeCompare(a.mtime))[0].path;
+    }
+
+    const ordered = [];
+    const visited = new Set();
+    function walk(parentPath, depth) {
+      const dirs = currentFiles.filter(f => f.type === "dir" && f.parent === parentPath);
+      const childFiles = currentFiles.filter(f => f.type === "file" && f.parent === parentPath);
+      for (const d of dirs) {
+        if (visited.has(d.path)) continue;
+        visited.add(d.path);
+        ordered.push({ ...d, depth });
+        walk(d.path, depth + 1);
+      }
+      for (const f of childFiles) {
+        if (visited.has(f.path)) continue;
+        visited.add(f.path);
+        ordered.push({ ...f, depth });
+      }
+    }
+    walk("/Downloads", 0);
+
+    fileListEl.innerHTML = "";
+    if (!ordered.length) {
+      fileListEl.innerHTML = `<div style="padding:20px;color:var(--ink-3);font-size:13px;">폴더가 비어 있습니다.</div>`;
+      return;
+    }
+
+    for (const item of ordered) {
+      const row = document.createElement("div");
+      row.className = "file-row" +
+        (item.path === selectedPath ? " selected" : "") +
+        (item.highlighted ? " highlighted" : "");
+
+      const indent = item.depth > 0 ? item.depth * 22 : 0;
+      const ic = fileIconSvg(item);
+      const recentTag = item.path === newestPath ? `<span class="recent-pill">최근</span>` : "";
+
+      row.innerHTML = `
+        <div class="file-name-cell" style="padding-left:${indent}px;">
+          <span class="file-icon-wrap ${ic.cls}">${ic.svg}</span>
+          <span class="file-name-text" title="${escapeHtml(item.path)}">${escapeHtml(item.name)}</span>
+          ${recentTag}
+        </div>
+        <span class="file-size">${item.type === "file" ? escapeHtml(item.size_human || "") : "—"}</span>
+        <span class="file-date">${escapeHtml(item.mtime.slice(0, 10))}</span>
+      `;
+      row.addEventListener("click", () => {
+        selectedPath = item.path;
+        renderFiles(currentFiles);
+        showFilePreview(item);
+      });
+      fileListEl.appendChild(row);
+    }
+  }
+
+  // ===== Bottom-Right Native FileBox Stack =====
+  function renderFileBox(title, chips) {
+    fileBoxItems = (chips || []).slice(0, 5);
+    fileBoxTitle.textContent = title;
+    fileBoxStack.innerHTML = "";
+    if (!fileBoxItems.length) {
+      fileBox.classList.remove("open");
+      return;
+    }
+    fileBoxItems.forEach((chip, idx) => {
+      const pill = document.createElement("div");
+      pill.className = "file-chip-pill";
+      pill.draggable = true;
+      pill.title = "끌어서 아래 드래그 앤 드롭 공간에 놓아 보세요";
+      const ic = fileIconSvg({ type: "file", name: chip.name });
+      pill.innerHTML = `
+        <div class="file-chip-left">
+          <span class="file-icon-wrap ${ic.cls}">${ic.svg}</span>
+          <span class="file-chip-name">${escapeHtml(chip.name)}</span>
+        </div>
+        <div class="file-chip-right">
+          <span class="file-chip-size">${escapeHtml(chip.size_human || "")}</span>
+          <button type="button" class="icon-x" title="닫기">
+            <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      `;
+      pill.querySelector(".icon-x").addEventListener("click", (e) => {
+        e.stopPropagation();
+        fileBoxItems.splice(idx, 1);
+        renderFileBox(fileBoxTitle.textContent, fileBoxItems);
+      });
+      pill.addEventListener("dragstart", (e) => {
+        draggingChip = chip;
+        e.dataTransfer.effectAllowed = "copyMove";
+        e.dataTransfer.setData("text/plain", chip.path);
+        dropDock.classList.add("visible");
+      });
+      pill.addEventListener("dragend", () => {
+        draggingChip = null;
+        dropDock.classList.remove("visible");
+        dropDock.querySelectorAll(".drop-zone").forEach(z => z.classList.remove("over"));
+      });
+      pill.addEventListener("click", () => {
+        selectedPath = chip.path;
+        renderFiles(currentFiles);
+        const found = currentFiles.find(f => f.path === chip.path);
+        if (found) showFilePreview(found);
+        showToast(`'${chip.name}' 칩을 드래그해서 놓아 보세요.`);
+      });
+      fileBoxStack.appendChild(pill);
+    });
+    fileBox.classList.add("open");
+  }
+
+  async function openRecentChips() {
+    symbioPopover.classList.remove("open");
+    historyDrawer.classList.remove("open");
+    try {
+      const res = await api("/api/quick-chips?mode=recent");
+      if (!res.chips || !res.chips.length) {
+        showToast("표시할 최근 파일이 없습니다.");
+        return;
+      }
+      renderFileBox("최근 파일 칩 · ⌘⇧R", res.chips);
+    } catch (err) {
+      showToast(`불러오기 실패: ${err.message}`);
+    }
+  }
+
+  // ===== Bottom-Left HUD Turn Controller =====
+  function startHudTurn(commandText) {
+    const started = performance.now();
+    hudCommand.textContent = commandText;
+    hudElapsed.textContent = "0.0초";
+    hudSpinner.innerHTML = `<span class="spinner"></span>`;
+    hudBody.innerHTML = "";
+    hudCard.classList.add("open");
+    statusDot.classList.add("busy");
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "steps-toggle";
+    toggleBtn.innerHTML = `<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg><span class="steps-label">백그라운드 처리 중…</span>`;
+
+    const stepsList = document.createElement("div");
+    stepsList.className = "steps-list";
+
+    toggleBtn.addEventListener("click", () => stepsList.classList.toggle("collapsed"));
+
+    hudBody.appendChild(toggleBtn);
+    hudBody.appendChild(stepsList);
+
+    const stepNodes = new Map();
+    const timer = setInterval(() => {
+      hudElapsed.textContent = `${((performance.now() - started) / 1000).toFixed(1)}초`;
+    }, 100);
+
+    function upsertStep(step) {
+      let item = stepNodes.get(step.id);
+      if (!item) {
+        item = document.createElement("div");
+        item.className = "step-item";
+        stepsList.appendChild(item);
+        stepNodes.set(step.id, item);
+      }
+      const hasDetail = !!step.detail;
+      item.innerHTML = `
+        <div class="step-row status-${escapeHtml(step.status || "running")}">
+          <div class="step-left">
+            ${stepIconSvg(step)}
+            <span class="step-title">${escapeHtml(step.title || "")}</span>
+          </div>
+          <span class="step-sub">${escapeHtml(step.subtitle || "")}</span>
+        </div>
+        ${hasDetail ? `<pre class="step-detail">${escapeHtml(step.detail)}</pre>` : ""}
+      `;
+      if (hasDetail) {
+        item.querySelector(".step-row").addEventListener("click", () => item.classList.toggle("open"));
+      }
+    }
+
+    function renderApproval(pending) {
+      const box = document.createElement("div");
+      box.className = "choice-box" + (pending.danger ? " danger" : "");
+      box.innerHTML = `
+        <div class="choice-question">${escapeHtml(pending.summary)}</div>
+        ${pending.preview ? `<div class="choice-preview">${escapeHtml(pending.preview)}</div>` : ""}
+        <div class="choice-list">
+          <button type="button" class="choice-row-btn primary"><span class="choice-num">1</span><span>승인하고 실행</span></button>
+          <button type="button" class="choice-row-btn"><span class="choice-num">2</span><span>취소</span></button>
+        </div>
+      `;
+      const [okBtn, cancelBtn] = box.querySelectorAll(".choice-row-btn");
+
+      const decide = async (decision) => {
+        okBtn.disabled = true;
+        cancelBtn.disabled = true;
+        try {
+          const res = await api("/api/approve", "POST", { decision });
+          box.remove();
+          renderFiles(res.files);
+          updateUndoState(res.can_undo, res.undo_label);
+          const msg = res.message || res.error || "완료되었습니다.";
+          showHudResultMessage(msg, decision === "approve" && res.can_undo);
+          if (res.result_chips && res.result_chips.length) {
+            renderFileBox("방금 다룬 파일 칩", res.result_chips);
+          }
+          addHistory(commandText, msg);
+        } catch (err) {
+          showHudResultMessage(`오류: ${err.message}`, false, true);
+        }
+      };
+      okBtn.addEventListener("click", () => decide("approve"));
+      cancelBtn.addEventListener("click", () => decide("cancel"));
+      hudBody.appendChild(box);
+    }
+
+    function showHudResultMessage(text, showUndo = false, isBlocked = false) {
+      const replyEl = document.createElement("div");
+      replyEl.className = "hud-reply" + (isBlocked ? " blocked" : "");
+      replyEl.textContent = text;
+      hudBody.appendChild(replyEl);
+
+      if (showUndo) {
+        const uBtn = document.createElement("button");
+        uBtn.type = "button";
+        uBtn.className = "btn-undo-inline";
+        uBtn.textContent = "방금 작업 되돌리기 (Undo)";
+        uBtn.addEventListener("click", async () => {
+          uBtn.disabled = true;
+          await doUndo();
+        });
+        hudBody.appendChild(uBtn);
+      }
+    }
+
+    function finish({ reply, blocked = false, pending = null, result_chips = [], summary_line = "", total_ms = null }) {
+      clearInterval(timer);
+      statusDot.classList.remove("busy");
+      const elapsedMs = total_ms ?? Math.round(performance.now() - started);
+      hudElapsed.textContent = formatDuration(elapsedMs);
+      hudSpinner.innerHTML = blocked
+        ? `<svg class="ic ic-sm" style="color:var(--danger);" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`
+        : `<svg class="ic ic-sm" style="color:var(--success);" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+      toggleBtn.querySelector(".steps-label").textContent = summary_line || `처리 단계 ${stepNodes.size}개 보기`;
+      stepsList.classList.add("collapsed");
+
+      if (result_chips && result_chips.length) {
+        renderFileBox("결과 파일 칩", result_chips);
+      }
+
+      if (pending) {
+        renderApproval(pending);
+      } else {
+        showHudResultMessage(reply, false, blocked);
+        addHistory(commandText, reply);
+      }
+    }
+
+    function fail(errMsg) {
+      clearInterval(timer);
+      statusDot.classList.remove("busy");
+      hudElapsed.textContent = formatDuration(Math.round(performance.now() - started));
+      hudSpinner.innerHTML = `<svg class="ic ic-sm" style="color:var(--danger);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+      toggleBtn.querySelector(".steps-label").textContent = "중단됨";
+      stepsList.classList.add("collapsed");
+      showHudResultMessage(`오류: ${errMsg}`, false, true);
+    }
+
+    return { upsertStep, finish, fail };
+  }
+
+  async function sendMessage(text) {
+    if (busy || !text.trim()) return;
+    busy = true;
+    sendBtn.disabled = true;
+    chatInput.value = "";
+    symbioPopover.classList.remove("open");
+
+    const hud = startHudTurn(text.trim());
+    try {
+      const res = await fetch("/api/chat/stream", {
+        method: "POST",
+        headers: { "X-Session-Id": sid, "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text.trim() }),
+      });
+      if (!res.ok || !res.body) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson && errJson.error) msg = errJson.error;
+        } catch (_) {}
+        throw new Error(msg);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buf = "";
+      let finished = false;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf("\n\n")) !== -1) {
+          const rawEvent = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          let evType = "message";
+          let dataLines = [];
+          for (const line of rawEvent.split("\n")) {
+            if (line.startsWith("event:")) evType = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+          }
+          if (!dataLines.length) continue;
+          const payload = JSON.parse(dataLines.join("\n"));
+          if (evType === "step_start" || evType === "step_done") {
+            hud.upsertStep(payload);
+          } else if (evType === "done") {
+            finished = true;
+            if (payload.used_model) modelLabel.textContent = payload.used_model;
+            renderFiles(payload.files);
+            updateUndoState(payload.can_undo, payload.undo_label);
+            hud.finish(payload);
+          } else if (evType === "error") {
+            finished = true;
+            hud.fail(payload.error || "알 수 없는 오류");
+          }
+        }
+      }
+      if (!finished) hud.fail("스트림이 예상치 못하게 종료되었습니다.");
+    } catch (err) {
+      hud.fail(err.message);
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      chatInput.focus();
+    }
+  }
+
+  async function doUndo() {
+    try {
+      const res = await api("/api/undo", "POST", {});
+      renderFiles(res.files);
+      updateUndoState(res.can_undo, res.undo_label);
+      showToast(res.message || "이전 상태로 복원했습니다.");
+      hudCard.classList.remove("open");
+    } catch (err) {
+      showToast(`복원 실패: ${err.message}`);
+    }
+  }
+
+  async function doReset() {
+    symbioPopover.classList.remove("open");
+    try {
+      const res = await api("/api/reset", "POST", {});
+      selectedPath = null;
+      renderFiles(res.files);
+      updateUndoState(false, null);
+      hudCard.classList.remove("open");
+      fileBox.classList.remove("open");
+      showToast(res.message || "가상 폴더를 초기화했습니다.");
+    } catch (err) {
+      showToast(`초기화 실패: ${err.message}`);
+    }
+  }
+
+  // Event bindings
+  chatForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendMessage(chatInput.value);
+  });
+
+  document.querySelectorAll(".quick-pill").forEach(btn => {
+    btn.addEventListener("click", () => sendMessage(btn.dataset.prompt));
+  });
+
+  hudClose.addEventListener("click", () => hudCard.classList.remove("open"));
+  fileBoxClear.addEventListener("click", () => {
+    fileBoxItems = [];
+    fileBox.classList.remove("open");
+  });
+  undoBtn.addEventListener("click", doUndo);
+  resetBtn.addEventListener("click", doReset);
+  popResetBtn.addEventListener("click", doReset);
+  dockSymbio.addEventListener("click", () => chatInput.focus());
+
+  symbioMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    symbioPopover.classList.toggle("open");
+    symbioMenuBtn.classList.toggle("active", symbioPopover.classList.contains("open"));
+  });
+  document.addEventListener("click", (e) => {
+    if (!symbioPopover.contains(e.target) && !symbioMenuBtn.contains(e.target)) {
+      symbioPopover.classList.remove("open");
+      symbioMenuBtn.classList.remove("active");
+    }
+  });
+
+  recentChipsBtn.addEventListener("click", openRecentChips);
+  popRecentBtn.addEventListener("click", openRecentChips);
+
+  function toggleHistory() {
+    symbioPopover.classList.remove("open");
+    historyDrawer.classList.toggle("open");
+  }
+  historyBtn.addEventListener("click", toggleHistory);
+  popHistoryBtn.addEventListener("click", toggleHistory);
+  historyClose.addEventListener("click", () => historyDrawer.classList.remove("open"));
+
+  dropDock.querySelectorAll(".drop-zone").forEach(zone => {
+    zone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      zone.classList.add("over");
+    });
+    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+    zone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      zone.classList.remove("over");
+      dropDock.classList.remove("visible");
+      const chip = draggingChip;
+      if (!chip) return;
+      showToast(`'${chip.name}' 드롭 완료`);
+      fileBoxItems = fileBoxItems.filter(c => c.path !== chip.path);
+      renderFileBox(fileBoxTitle.textContent, fileBoxItems);
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      hudCard.classList.remove("open");
+      fileBox.classList.remove("open");
+      historyDrawer.classList.remove("open");
+      symbioPopover.classList.remove("open");
+      symbioMenuBtn.classList.remove("active");
+    } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      openRecentChips();
+    } else if (e.code === "AltRight") {
+      chatInput.focus();
+    }
+  });
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    const rec = new SpeechRec();
+    rec.lang = "ko-KR";
+    rec.interimResults = false;
+    let listening = false;
+    micBtn.addEventListener("click", () => {
+      if (listening) { rec.stop(); return; }
+      try {
+        listening = true;
+        micBtn.classList.add("recording");
+        rec.start();
+      } catch (_) {
+        listening = false;
+        micBtn.classList.remove("recording");
+      }
+    });
+    rec.onresult = (ev) => {
+      const transcript = ev.results[0][0].transcript;
+      chatInput.value = transcript;
+      sendMessage(transcript);
+    };
+    rec.onend = () => { listening = false; micBtn.classList.remove("recording"); };
+    rec.onerror = (ev) => {
+      listening = false;
+      micBtn.classList.remove("recording");
+      if (ev.error === "not-allowed") {
+        showToast("브라우저 마이크 권한이 차단되었습니다. 텍스트로 입력해 주세요.");
+      }
+    };
+  } else {
+    micBtn.style.opacity = "0.5";
+    micBtn.title = "이 브라우저에서는 음성 입력이 지원되지 않습니다";
+    micBtn.addEventListener("click", () => showToast("이 브라우저에서는 음성 입력이 지원되지 않습니다."));
+  }
+
+  api("/api/state").then(state => {
+    modelLabel.textContent = `모델: ${state.model}`;
+    renderFiles(state.files);
+    updateUndoState(state.can_undo, state.undo_label);
+  }).catch(err => {
+    modelLabel.textContent = "서버 연결 오류";
+    showToast(`서버 연결 실패: ${err.message}`);
+  });
+})();
+</script>
+</body>
+</html>

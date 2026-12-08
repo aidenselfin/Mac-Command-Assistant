@@ -1,0 +1,20 @@
+# Symbio 웹 체험판 (web-demo)
+
+수업 시간 시연용 웹 데모. 브라우저에서 Symbio 명령을 입력해 보는 사이트이며, 파일 시스템은 서버 메모리 안의 **가상 ~/Downloads**다(실제 파일을 읽거나 쓰지 않는다).
+표준 라이브러리만 쓰는 Python 3 서버(`server.py`) + 정적 페이지(`index.html`). 로그인은 없다.
+
+## 실행
+```
+./web-demo/start.sh                 # = python3 web-demo/server.py --host 0.0.0.0 --port ${PORT:-8787}
+python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
+```
+접속: `http://<서버 IP>:8787`
+
+## LLM 설정 (키 값은 저장소에 넣지 않는다)
+환경변수 또는 `web-demo/.env`·저장소 루트 `.env`(KEY=VALUE 줄)에서 읽는다.
+- `GROQ_API_KEY` — Groq(`openai/gpt-oss-120b`, OpenAI 호환 `/chat/completions`)
+- `SCHOOL_QWEN_BASE_URL`, `SCHOOL_QWEN_API_KEY`, `SCHOOL_QWEN_MODEL` — 학교 Qwen(기본 `Qwen3.8-Flash-Next-NVFP4`)
+- 기본 모드 `auto`: Groq 우선, 실패 시 학교 Qwen으로 폴백.
+
+## 사용량 제한
+동시 LLM 호출 3(`--max-concurrent`, 최대 10), 세션당 1초 연타 방지, 명령 200자 제한.
