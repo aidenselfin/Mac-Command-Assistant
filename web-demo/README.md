@@ -21,3 +21,7 @@ python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
 
 ## 외부 서버 공개
 `CLOUDFLARED=<경로> nohup setsid ./run-public.sh &` — 공개 포트 8790에서 서버를 띄우고, HTTPS 임시 터널 주소를 `data/public_url.txt`에 적는다. IP 주소로 들어오면 그 HTTPS 주소로 넘긴다(음성 입력은 HTTPS에서만 동작). 둘 다 꺼지면 다시 띄운다.
+
+상시 실행은 systemd 사용자 서비스로 한다(에이전트 세션이 끝나도 꺼지지 않고, 재부팅해도 다시 뜬다).
+`cp symbio-demo.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now symbio-demo`
+터널 주소는 실제로 답할 때만 `data/public_url.txt`에 적고, 3분 연속 답이 없으면 터널만 다시 띄운다.

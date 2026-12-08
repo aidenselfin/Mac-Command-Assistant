@@ -1,0 +1,16 @@
+[Unit]
+Description=Symbio 웹 체험판 (8790) + HTTPS 임시 터널
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/vibe-dev/symbio-web-demo/web-demo
+Environment=CLOUDFLARED=/home/vibe-dev/.t3/tools/cloudflared/2026.10.4/linux-x64/cloudflared
+Environment=PORT=8790
+ExecStart=/home/vibe-dev/symbio-web-demo/web-demo/run-public.sh
+Restart=always
+RestartSec=5
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

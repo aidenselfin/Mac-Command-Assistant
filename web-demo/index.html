@@ -1725,9 +1725,11 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
           }
         }
       }
-      if (!finished) hud.fail("스트림이 예상치 못하게 종료되었습니다.");
+      if (!finished) hud.fail("응답이 중간에 끊겼어요. 같은 명령을 한 번 더 보내 주세요.");
     } catch (err) {
-      hud.fail(err.message);
+      // 네트워크가 끊기거나 터널이 바뀌면 브라우저 영어 오류 대신 쉬운 안내를 보인다.
+      const offline = err instanceof TypeError || /^HTTP (502|503|504|520|521|522|523|524|530)$/.test(err.message);
+      hud.fail(offline ? "서버와 연결이 잠시 끊겼어요. 잠시 뒤 다시 보내고, 계속 안 되면 QR을 다시 찍어 주세요." : err.message);
     } finally {
       busy = false;
       sendBtn.disabled = false;

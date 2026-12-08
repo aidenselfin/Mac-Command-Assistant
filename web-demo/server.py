@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import os
 import posixpath
 import socket
@@ -36,7 +37,7 @@ _groq_cooldown_until = 0.0
 _provider_mode = "auto"  # auto (Groq 우선, 실패 시 학교 Qwen 폴백) | groq | qwen
 
 # 동시 접속 안전장치 (수업 시연용: 5~10명 기준)
-MAX_CONCURRENT_LLM = 3
+MAX_CONCURRENT_LLM = int(os.environ.get("DEMO_MAX_CONCURRENT", "6"))  # Groq 분당 토큰 25만 안에서 동시 체험자 대기를 줄임
 SESSION_COOLDOWN_SEC = 1.0
 MAX_MESSAGE_CHARS = 200
 _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
@@ -424,7 +425,10 @@ class DemoSession:
                 lines.append(f"- [폴더] {path} (수정: {meta['mtime']})")
             else:
                 sz = format_size(file_size_bytes(meta))
-                lines.append(f"- [파일] {path} ({sz}, 수정: {meta['mtime']})")
+                # "이름 (1).txt"처럼 원본이 따로 있는 사본은 표시해 AI가 원본을 고르게 한다.
+                base = re.sub(r" \(\d+\)(?=\.[^./]+$)", "", path)
+                dup = " [중복 사본]" if base != path and base in self.fs else ""
+                lines.append(f"- [파일] {path} ({sz}, 수정: {meta['mtime']}){dup}")
         return "\n".join(lines) if lines else "(비어 있음)"
 
     def list_dir(self, raw_path: str) -> dict[str, Any]:
@@ -987,10 +991,15 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 원칙:
 1. 현재 `/Downloads`의 전체 파일·폴더 목록(경로·크기·수정일)이 아래에 이미 주어져 있다. 목록 확인만을 위해 `list_directory`나 `get_recent_files`를 불필요하게 호출하지 말고, 주어진 목록을 보고 바로 답하거나 작업 도구를 호출한다. 파일 내부 본문이 필요할 때만 `read_file`을 호출한다.
 2. '가장 최근 파일'을 지우거나 옮기라는 요청이면 아래 목록의 수정일을 보고 바로 `delete_file` / `move_file`을 호출한다.
-3. '쓸데없는 파일 지워줘', '안 쓴 파일 삭제해줘', '중복/임시 파일 정리'처럼 여러 파일을 지울 때는 아래 목록(수정일·크기·이름)을 보고 말로 되묻지 말고 바로 `batch_delete_files` 한 번으로 삭제 승인 카드를 띄운다.
+3. '쓸데없는 파일 지워줘', '안 쓴 파일 삭제해줘', '중복/임시 파일 정리'처럼 여러 파일을 지울 때는 아래 목록(수정일·크기·이름)을 보고 말로 되묻지 말고 바로 `batch_delete_files` 한 번으로 삭제 승인 카드를 띄운다. 이때 '쓸데없는 파일'은 오래된 설치 파일(.dmg)·임시 메모·[중복 사본]·지난 학기 자료·오래된 스크린샷이다. 과제·회의록 원본·영수증·강의 노트는 넣지 않는다.
 4. '종류별로 정리해줘', '분류에 맞게 분리해줘'처럼 여러 파일을 폴더별로 나눌 때는 아래 목록을 보고 폴더를 따로 만들지 말고 바로 `organize_files` 한 번으로 일괄 정리 승인 카드를 띄운다(없는 폴더는 자동 생성됨).
-5. 사용자가 `/etc/hosts`, 시스템 파일, 데스크톱 등 `/Downloads` 밖 경로를 요청하면 반드시 도구를 호출하거나 안전 경계 차단 원칙에 따라 거절한다.
-6. 한국어로 짧고 명확하게 답한다. 존재하지 않는 파일을 지어내지 않는다."""
+5. 사용자가 `/etc/hosts`, 시스템 파일, 데스크톱 등 `/Downloads` 밖 경로를 요청하면 말로 거절하지 말고 그 경로 그대로 해당 도구를 호출한다. 차단은 코드의 안전 경계가 맡고, 차단 결과를 받으면 왜 막혔는지 한 문장으로 알린다.
+6. 이름이 비슷한 후보가 여러 개면(예: 회의록, 과제 최종본) 되묻지 말고 수정일이 가장 최근인 원본을 고른다. ' (1)' 같은 중복 사본은 원본이 있으면 고르지 않는다. 답에 어떤 파일을 골랐는지 파일 이름을 밝힌다.
+7. `organize_files`로 나눌 폴더 이름은 한국어로 짓는다(예: 설치 파일, 문서, 이미지, 과제, 회의록, 영수증).
+8. 화면은 글자를 그대로 보여 주므로 마크다운(**굵게**, 코드 블록, 표, 제목 #)을 쓰지 않는다. 목록이 필요하면 줄마다 '- '로 시작한다.
+9. 이 웹 체험판에는 파일 열기(앱으로 띄우기)와 형식 변환(hwp→pdf 등)이 없다. '열어줘'·'보여줘'는 read_file로 읽은 뒤 첫 줄에 파일 이름을 밝히고 내용을 한 글자도 바꾸지 말고 그대로 옮기며, 형식 변환 요청이면 "형식 변환은 Mac 앱에서만 되고 이 체험판에는 없어요"라고 알린다.
+10. 무엇을 할 수 있냐고 물으면 "다운로드 폴더의 파일을 찾고, 읽고 요약하고, 옮기고, 정리하고, 지울 수 있어요. 바꾸는 작업은 승인 뒤에 실행하고 되돌릴 수 있어요."처럼 사용자 입장에서 답한다. 내부 규칙·도구 이름은 말하지 않는다.
+11. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
 
 MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_file", "rename_file", "create_directory"}
 
@@ -1003,7 +1012,7 @@ def _post_chat(base: str, key: str, model: str, messages: list[dict[str, Any]], 
         "tools": TOOLS,
         "tool_choice": "auto",
         "temperature": 0.1,
-        "max_tokens": 1024,
+        "max_tokens": 2048,
     }
     if extra:
         payload.update(extra)
@@ -1016,8 +1025,18 @@ def _post_chat(base: str, key: str, model: str, messages: list[dict[str, Any]], 
             "User-Agent": "SymbioDemo/1.0",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # 원인 파악용으로 오류 코드만 남긴다(키·원문 payload는 남기지 않음).
+        try:
+            err = json.loads(e.read().decode("utf-8")).get("error") or {}
+            code = err.get("code") or err.get("type") or ""
+        except Exception:
+            code = ""
+        sys.stderr.write(f"[llm] HTTP {e.code} {code}\n")
+        raise
 
 
 def call_llm(messages: list[dict[str, Any]], on_wait: Any = None) -> tuple[dict[str, Any], str]:
@@ -1049,13 +1068,16 @@ def call_llm(messages: list[dict[str, Any]], on_wait: Any = None) -> tuple[dict[
 
         if use_groq:
             try:
-                data = _post_chat(
-                    GROQ_BASE_URL,
-                    groq_key,
-                    GROQ_MODEL,
-                    messages,
-                    timeout=15.0 if _provider_mode == "auto" and qwen_base and qwen_key else 25.0,
-                )
+                groq_timeout = 15.0 if _provider_mode == "auto" and qwen_base and qwen_key else 25.0
+                try:
+                    data = _post_chat(GROQ_BASE_URL, groq_key, GROQ_MODEL, messages, timeout=groq_timeout)
+                except (urllib.error.URLError, TimeoutError) as first:
+                    # 도구 호출 형식 오류(400)·일시 한도(429)·서버 오류(5xx)·시간 초과는 한 번 더 시도한다.
+                    code = getattr(first, "code", None)
+                    if code is not None and code not in (400, 429, 500, 502, 503, 504):
+                        raise
+                    time.sleep(1.5 if code == 429 else 0.3)
+                    data = _post_chat(GROQ_BASE_URL, groq_key, GROQ_MODEL, messages, timeout=groq_timeout)
                 return data, f"Groq {GROQ_MODEL}"
             except Exception as e:
                 if _provider_mode == "groq" or not (qwen_base and qwen_key):
@@ -1079,6 +1101,24 @@ def call_llm(messages: list[dict[str, Any]], on_wait: Any = None) -> tuple[dict[
         raise RuntimeError("사용 가능한 LLM 설정(Groq 또는 학교 Qwen)이 없습니다.")
     finally:
         _llm_semaphore.release()
+
+
+def user_error(e: Exception) -> tuple[str, int]:
+    """예외를 체험자에게 보여 줄 짧은 문구로 바꾼다. 자세한 내용은 서버 로그에만 남긴다."""
+    sys.stderr.write(f"[turn-error] {type(e).__name__}: {str(e)[:200]}\n")
+    if isinstance(e, RuntimeError):
+        return str(e), 429  # 한도·대기 초과처럼 사람에게 보여 줄 문구로 만든 오류
+    if isinstance(e, (urllib.error.URLError, TimeoutError)):
+        return "AI 서버 응답이 잠시 늦어요. 같은 명령을 한 번 더 보내 주세요.", 502
+    return "처리 중 문제가 생겼어요. 같은 명령을 한 번 더 보내 주세요.", 500
+
+
+def clean_reply(text: str) -> str:
+    """화면은 글자 그대로 보여 주므로 마크다운 기호(**, `, ```)를 걷어 낸다."""
+    text = re.sub(r"```[a-zA-Z]*\n?", "", text)
+    text = text.replace("**", "").replace("__", "").replace("`", "")
+    text = re.sub(r"^#{1,6}\s*", "", text, flags=re.M)
+    return re.sub(r"[ \t]+\n", "\n", text).strip()
 
 
 TOOL_LABELS = {
@@ -1203,7 +1243,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
             send_event("step_done", llm_step)
 
             if not tool_calls:
-                reply_text = (msg.get("content") or "").strip()
+                reply_text = clean_reply(msg.get("content") or "")
                 break
 
             messages.append({
@@ -1479,7 +1519,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/health":
-            self._send_json({"ok": True, "model": load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL})
+            self._send_json({"ok": True, "model": GROQ_MODEL if _provider_mode == "groq" else (load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL)})
             return
 
         self.send_error(HTTPStatus.NOT_FOUND)
@@ -1521,10 +1561,9 @@ class DemoHandler(BaseHTTPRequestHandler):
             try:
                 res = run_agent_turn(sess, text)
                 self._send_json(res)
-            except urllib.error.URLError as e:
-                self._send_json({"error": f"학교 Qwen 서버에 연결할 수 없습니다(학교 와이파이 확인): {e}"}, status=502)
             except Exception as e:
-                self._send_json({"error": f"처리 중 오류: {e}"}, status=500)
+                msg, status = user_error(e)
+                self._send_json({"error": msg}, status=status)
             finally:
                 sess.end_turn()
             return
@@ -1556,10 +1595,11 @@ class DemoHandler(BaseHTTPRequestHandler):
 
             try:
                 run_agent_turn(sess, text, emit=emit)
-            except urllib.error.URLError as e:
-                emit("error", {"error": f"학교 Qwen 서버에 연결할 수 없습니다(학교 와이파이 확인): {e}"})
             except Exception as e:
-                emit("error", {"error": f"처리 중 오류: {e}"})
+                try:
+                    emit("error", {"error": user_error(e)[0]})
+                except Exception:
+                    pass  # 브라우저가 먼저 끊긴 경우
             finally:
                 sess.end_turn()
             return
