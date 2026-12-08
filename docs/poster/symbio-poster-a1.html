@@ -64,10 +64,9 @@
        1. 상단 헤더 (절제된 타이포그래피)
        ============================================================ */
     .header {
-      background: var(--paper);
-      border-top: 8px solid var(--navy);
-      border-bottom: 1.5px solid var(--line);
-      padding: 28px 54px 26px;
+      background: #1B2A44;
+      color: #FFFFFF;
+      padding: 24px 54px 22px;
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
@@ -78,35 +77,36 @@
     .header-left {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-    }
-
-    .title-line {
-      display: flex;
-      align-items: baseline;
-      gap: 18px;
+      gap: 6px;
     }
 
     .title-main {
-      font-size: 86px;
+      font-size: 60px;
       font-weight: 900;
-      letter-spacing: -0.03em;
-      line-height: 1;
-      color: var(--ink);
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+      color: #FFFFFF;
     }
+    .title-main em { font-style: normal; color: #9CC3FF; }
 
-    .title-sub {
-      font-size: 34px;
+    .title-en {
+      font-size: 29px;
       font-weight: 600;
-      color: var(--muted);
+      color: #C9D4E5;
+      letter-spacing: -0.005em;
     }
 
-    .header-lead {
-      font-size: 34px;
-      font-weight: 800;
-      color: var(--ink-2);
-      letter-spacing: -0.015em;
+    .header-byline {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 25px;
+      font-weight: 600;
+      color: #DDE5F0;
     }
+    .header-byline strong { font-weight: 800; color: #FFFFFF; }
+    .header-byline i { width: 1.5px; height: 24px; background: rgba(255,255,255,0.4); }
 
     .header-meta {
       text-align: right;
@@ -116,17 +116,11 @@
       flex-shrink: 0;
     }
 
-    .header-author {
-      font-size: 26px;
-      font-weight: 800;
-      color: var(--ink);
-    }
-
     .header-url {
       font-family: var(--font-mono);
       font-size: 21px;
       font-weight: 600;
-      color: var(--muted);
+      color: #C9D4E5;
     }
 
     /* ============================================================
@@ -1557,16 +1551,9 @@
 
     <header class="header">
       <div class="header-left">
-        <div class="title-line">
-          <h1 class="title-main">Symbio</h1>
-          <span class="title-sub">Voice-Action AI</span>
-        </div>
-        <p class="header-lead">Finder를 열지 않고, 말하거나 끌어다 놓아 처리하는 Mac 파일 도구</p>
-      </div>
-
-      <div class="header-meta">
-        <span class="header-author">25학번 융합인재학부 김주현</span>
-        <span class="header-url">github.com/aidenselfin/Mac-Command-Assistant</span>
+        <h1 class="title-main"><em>Symbio</em>: Finder 없이 말로 시키고 끌어다 쓰는 macOS 파일 도구</h1>
+        <p class="title-en">Voice-Driven File Actions on macOS with Code-Verified LLM Tool Calls</p>
+        <div class="header-byline"><strong>김주현</strong><i></i><span>KAIST 융합인재학부 · 25학번</span><i></i><span class="header-url">github.com/aidenselfin/Mac-Command-Assistant</span></div>
       </div>
     </header>
 
