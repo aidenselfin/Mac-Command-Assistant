@@ -582,7 +582,346 @@
       min-height: 0;
     }
 
-    /* 좌측: 8개 일상 사용 예시 2x4 고밀도 그리드 */
+    /* 좌측: macOS 데스크톱 실사용 장면 일러스트 (Finder 열지 않고 백그라운드 실행) */
+    .scene-block {
+      gap: 14px;
+      padding: 20px 24px 20px;
+    }
+
+    .scene-caption {
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--ink-2);
+      line-height: 1.35;
+    }
+
+    .scene-caption strong {
+      color: var(--navy);
+      font-weight: 900;
+    }
+
+    /* Scene A: 실제 macOS 데스크톱 화면 (AI 대화창 + 좌하단 음성 토스트 + 우하단 FileBox 칩 + 드래그 화살표) */
+    .macos-desktop {
+      position: relative;
+      height: 510px;
+      border-radius: 16px;
+      border: 2px solid #94A3B8;
+      background: linear-gradient(135deg, #DCE7F5 0%, #E7EEF8 48%, #E5E0F6 100%);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+
+    .macos-menubar {
+      height: 34px;
+      background: rgba(255, 255, 255, 0.84);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.45);
+      padding: 0 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 20px;
+      font-weight: 700;
+      color: #1F2937;
+      flex-shrink: 0;
+    }
+
+    .menubar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 20px;
+      color: #374151;
+    }
+
+    .menubar-symbio {
+      background: #13294B;
+      color: #FFFFFF;
+      padding: 2px 10px;
+      border-radius: 6px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .desktop-stage {
+      position: relative;
+      flex: 1;
+      padding: 18px 20px;
+    }
+
+    /* 배경에서 사용 중인 AI 대화 / 메일 / 슬랙 창 */
+    .active-app-win {
+      width: 750px;
+      height: 326px;
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 14px;
+      box-shadow: 0 14px 30px rgba(15, 23, 42, 0.14);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .active-app-head {
+      height: 40px;
+      background: #F8FAFC;
+      border-bottom: 1px solid #E2E8F0;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 20px;
+      font-weight: 800;
+      color: #334155;
+    }
+
+    .active-app-body {
+      flex: 1;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .chat-line-user {
+      align-self: flex-end;
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      border-radius: 12px;
+      padding: 9px 14px;
+      font-size: 20px;
+      font-weight: 700;
+      color: #1E3A8A;
+    }
+
+    .chat-line-ai {
+      font-size: 20px;
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .chat-drop-target {
+      border: 2.5px dashed #7C3AED;
+      background: #F5F3FF;
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 20px;
+      font-weight: 800;
+      color: #5B21B6;
+    }
+
+    .chat-drop-pill {
+      background: #7C3AED;
+      color: #FFFFFF;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    /* 실제 Toast.swift 위치: 화면 왼쪽 아래 */
+    .hud-toast-bl {
+      position: absolute;
+      left: 20px;
+      bottom: 16px;
+      width: 560px;
+      background: rgba(17, 24, 39, 0.92);
+      color: #FFFFFF;
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      border-radius: 14px;
+      padding: 11px 16px;
+      box-shadow: 0 12px 26px rgba(15, 23, 42, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hud-toast-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .hud-toast-top {
+      font-size: 20px;
+      font-weight: 800;
+      color: #93C5FD;
+    }
+
+    .hud-toast-say {
+      font-size: 21px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+
+    .hud-toast-ok {
+      background: #059669;
+      color: #FFFFFF;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 20px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    /* 실제 FileBox.swift 위치: 화면 오른쪽 아래 떠 있는 드래그 칩 스택 */
+    .hud-filebox-br {
+      position: absolute;
+      right: 20px;
+      bottom: 16px;
+      width: 344px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 3;
+    }
+
+    .hud-filebox-label {
+      align-self: flex-end;
+      background: #13294B;
+      color: #FFFFFF;
+      font-size: 20px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 8px;
+    }
+
+    .hud-chip-item {
+      background: rgba(255, 255, 255, 0.96);
+      border: 2px solid #7C3AED;
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 24px rgba(124, 58, 237, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .hud-chip-item.secondary {
+      border-color: #CBD5E1;
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.1);
+    }
+
+    .hud-chip-name {
+      font-size: 21px;
+      font-weight: 900;
+      color: #111827;
+    }
+
+    .hud-chip-badge {
+      background: #059669;
+      color: #FFFFFF;
+      font-size: 20px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* 드래그 경로 SVG 오버레이 */
+    .drag-overlay-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Scene B: Finder 없이 백그라운드 자동 정리 3단계 비주얼 */
+    .bg-work-flow {
+      display: grid;
+      grid-template-columns: 1.05fr 36px 1.12fr 36px 1fr;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .bg-stage-card {
+      background: var(--soft);
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .bg-stage-card.hi {
+      background: #F5F3FF;
+      border-color: var(--purple-line);
+    }
+
+    .bg-stage-card.ok {
+      background: #ECFDF5;
+      border-color: var(--green-line);
+    }
+
+    .bg-stage-title {
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--navy);
+    }
+
+    .bg-mock-pill {
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.32;
+    }
+
+    .bg-mock-pill.dashed {
+      border: 2px dashed var(--purple);
+      color: #4C1D95;
+    }
+
+    .bg-approve-mini {
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .bg-approve-btns {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .bg-btn-s {
+      font-size: 20px;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 8px;
+    }
+    .bg-btn-no  { background: #F1F5F9; color: #374151; border: 1px solid #CBD5E1; }
+    .bg-btn-yes { background: #007AFF; color: #FFFFFF; }
+
+    .bg-stage-foot {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    /* 하단 2x2 보조 사례 카드 */
     .cases-block {
       flex: 1;
       min-height: 0;
@@ -591,7 +930,7 @@
     .cases-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 18px;
+      gap: 16px;
       flex: 1;
     }
 
@@ -599,11 +938,11 @@
       background: var(--soft);
       border: 1.5px solid var(--line);
       border-radius: 14px;
-      padding: 20px 22px;
+      padding: 16px 18px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 11px;
+      gap: 9px;
     }
 
     .case-top {
@@ -614,7 +953,7 @@
     }
 
     .case-cat {
-      font-size: 23px;
+      font-size: 22px;
       font-weight: 900;
       color: var(--navy);
     }
@@ -630,11 +969,11 @@
       border: 1.5px solid #CBD5E1;
       border-left: 5px solid var(--navy);
       border-radius: 10px;
-      padding: 12px 15px;
-      font-size: 23px;
+      padding: 10px 13px;
+      font-size: 21px;
       font-weight: 800;
       color: var(--ink);
-      line-height: 1.32;
+      line-height: 1.3;
     }
     .case-card.c-purple .case-cmd { border-left-color: var(--purple); }
     .case-card.c-green  .case-cmd { border-left-color: var(--green); }
@@ -642,10 +981,10 @@
     .case-card.c-red    .case-cmd { border-left-color: var(--red); }
 
     .case-result {
-      font-size: 22px;
+      font-size: 21px;
       font-weight: 600;
       color: var(--ink-2);
-      line-height: 1.38;
+      line-height: 1.35;
     }
 
     .case-result strong {
@@ -1030,67 +1369,155 @@
            ======================================================== -->
       <section class="lower-grid">
 
-        <!-- 좌측 컬럼: Finder 대체 일상 예시 + 양방향 DnD -->
+        <!-- 좌측 컬럼: Finder 열지 않고 백그라운드에서 쓰는 실제 Mac 화면 장면 + 핵심 사례 4종 -->
         <div class="col-stack">
+
+          <!-- 장면 A: 다른 앱(AI 채팅·슬랙·메일) 위에서 음성으로 부르면 오른쪽 아래에 떠 있는 드래그 칩 -->
+          <article class="block scene-block">
+            <div class="block-head">
+              <h2 class="block-title">Finder 열지 않고, 작업하던 앱 위에서 바로 꺼내 쓰기</h2>
+              <span class="block-note">오른쪽 ⌥ 음성 · ⌘⇧R 최근 파일 → 우측 하단 칩</span>
+            </div>
+
+            <div class="macos-desktop" aria-label="다른 앱을 쓰면서 백그라운드 음성 명령으로 오른쪽 아래 파일 칩을 띄워 끌어넣는 Mac 화면">
+              <div class="macos-menubar">
+                <span> &nbsp;Claude / ChatGPT · 슬랙 · 메일 작업 중</span>
+                <div class="menubar-right">
+                  <span class="menubar-symbio">Symbio 백그라운드 대기</span>
+                  <span>12:55</span>
+                </div>
+              </div>
+
+              <div class="desktop-stage">
+                <!-- 사용자가 원래 보고 있던 AI 대화창 -->
+                <div class="active-app-win">
+                  <div class="active-app-head">
+                    <div class="traffic"><i class="tr-r"></i><i class="tr-y"></i><i class="tr-g"></i></div>
+                    <span>AI 대화 / 메일 / 슬랙 창 (전환 없이 그대로 작업)</span>
+                    <span></span>
+                  </div>
+                  <div class="active-app-body">
+                    <div class="chat-line-user">방금 다운로드 받은 과제 PDF 검토하고 오타 잡아줘</div>
+                    <div class="chat-line-ai">파일을 첨부해 주시면 바로 검토해 드릴게요.</div>
+                    <div class="chat-drop-target">
+                      <span>📎 오른쪽 아래 칩을 여기로 그대로 끌어다 놓기</span>
+                      <span class="chat-drop-pill">Finder 열기 없음</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 실제 Toast.swift 위치: 왼쪽 아래 음성/진행 토스트 -->
+                <div class="hud-toast-bl">
+                  <div class="hud-toast-text">
+                    <span class="hud-toast-top">오른쪽 ⌥ 누르고 말하기 (백그라운드 실행)</span>
+                    <span class="hud-toast-say">“방금 받은 과제 PDF 찾아줘”</span>
+                  </div>
+                  <span class="hud-toast-ok">✓ 1건 찾음</span>
+                </div>
+
+                <!-- 실제 FileBox.swift 위치: 오른쪽 아래 떠 있는 파일 칩 -->
+                <div class="hud-filebox-br">
+                  <span class="hud-filebox-label">오른쪽 아래 떠 있는 파일 칩 (FileBox)</span>
+                  <div class="hud-chip-item">
+                    <span class="hud-chip-name">📄 과제_최종.pdf</span>
+                    <span class="hud-chip-badge">+ 복사</span>
+                  </div>
+                  <div class="hud-chip-item secondary">
+                    <span class="hud-chip-name">📄 회의록_0401.md</span>
+                    <span style="font-size: 20px; color: #6B7280; font-weight: 700;">×</span>
+                  </div>
+                </div>
+
+                <!-- 오른쪽 아래 FileBox 칩 → AI 대화 입력창 드롭존으로 향하는 곡선 화살표 -->
+                <svg class="drag-overlay-svg" viewBox="0 0 1164 476" preserveAspectRatio="none">
+                  <defs>
+                    <marker id="dragArrow" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="10" markerHeight="10" orient="auto">
+                      <path d="M 1 1 L 11 6 L 1 11 z" fill="#7C3AED" />
+                    </marker>
+                  </defs>
+                  <path d="M 855 342 C 848 228, 765 222, 688 282"
+                        fill="none" stroke="#7C3AED" stroke-width="5.5" stroke-dasharray="10 7"
+                        marker-end="url(#dragArrow)" />
+                  <rect x="786" y="168" width="222" height="40" rx="20" fill="#7C3AED" />
+                  <text x="897" y="195" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF">칩을 끌어 바로 첨부</text>
+                </svg>
+              </div>
+            </div>
+
+            <p class="scene-caption">
+              채팅창을 따로 열지 않아도 <strong>다른 앱 위에서 말하면 백그라운드에서 찾아 화면 오른쪽 아래에 드래그 칩을 띄웁니다.</strong> (원본은 폴더에 그대로 유지)
+            </p>
+          </article>
+
+          <!-- 장면 B: Finder에서 직접 옮길 필요 없이 백그라운드 자동 정리·변환 -->
+          <article class="block scene-block">
+            <div class="block-head">
+              <h2 class="block-title">Finder에서 폴더 옮길 필요 없이 — 던져주고 백그라운드 정리</h2>
+              <span class="block-note">음성·드롭 입력 → 백그라운드 분류·변환 → 승인 후 실행</span>
+            </div>
+
+            <div class="bg-work-flow">
+              <div class="bg-stage-card hi">
+                <span class="bg-stage-title">말하거나 파일 던져주기</span>
+                <div class="bg-mock-pill">🎙 “다운로드 폴더 파일들 보관 폴더로 정리해줘. 같은 이름은 건드리지 마”</div>
+                <div class="bg-mock-pill dashed">📎 공문.hwpx · 회의록.md 드롭 → “요약·PDF 변환해줘”</div>
+                <span class="bg-stage-foot">Finder 창을 열어 폴더를 뒤질 필요 없음</span>
+              </div>
+
+              <div class="dnd-arrow">→</div>
+
+              <div class="bg-stage-card">
+                <span class="bg-stage-title">백그라운드 준비 · 1회용 승인</span>
+                <div class="bg-approve-mini">
+                  <span>✓ 보관/b.txt 충돌 자동 제외</span>
+                  <span style="font-family: var(--font-mono); color: #374151;">a.txt → 보관/a.txt</span>
+                  <div class="bg-approve-btns">
+                    <span class="bg-btn-s bg-btn-no">거절</span>
+                    <span class="bg-btn-s bg-btn-yes">승인하고 이동</span>
+                  </div>
+                </div>
+                <span class="bg-stage-foot">바뀌는 파일만 미리 보여 주고 승인받아 실행</span>
+              </div>
+
+              <div class="dnd-arrow">→</div>
+
+              <div class="bg-stage-card ok">
+                <span class="bg-stage-title">자동 완료 · Undo / 칩 출력</span>
+                <div class="bg-mock-pill">✓ 이동·변환 완료<br />↩ 실수해도 Undo 한 번에 원위치</div>
+                <div class="bg-mock-pill" style="border-color: #7C3AED; color: #4C1D95;">📄 요약.md · 공문.pdf → 우측 하단 칩으로 즉시 공유</div>
+                <span class="bg-stage-foot">다른 작업을 멈추지 않고 끝까지 처리</span>
+              </div>
+            </div>
+
+            <p class="scene-caption">
+              반복되는 파일 정리·합치기·포맷 변환을 <strong>Finder 없이 백그라운드에서 처리</strong>하고, 필요할 때만 승인 카드로 확인합니다.
+            </p>
+          </article>
+
+          <!-- 나머지 핵심 일상 사례 4종 -->
           <article class="block cases-block">
             <div class="block-head">
-              <h2 class="block-title">Finder를 대신하는 일상 사용 예시</h2>
-              <span class="block-note">실제 테스트·평가로 검증된 8가지 일상 시나리오</span>
+              <h2 class="block-title">이런 일상 명령도 바로 실행됩니다</h2>
+              <span class="block-note">실제 테스트·평가로 검증된 시나리오</span>
             </div>
 
             <div class="cases-grid">
-              <div class="case-card c-purple">
-                <div class="case-top">
-                  <span class="case-cat">드래그앤드롭 요약 → 메일·슬랙 공유</span>
-                  <span class="case-tag">양방향 DnD</span>
-                </div>
-                <div class="case-cmd">Finder 파일 드롭 → “세 줄로 요약해줘”</div>
-                <p class="case-result">검색 없이 <strong>놓은 파일 하나만</strong> 읽고 요약. 결과 칩을 메일·슬랙으로 끌어 <strong>복사</strong>.</p>
-              </div>
-
               <div class="case-card c-blue">
                 <div class="case-top">
-                  <span class="case-cat">동명·유사 파일 후보 선택지</span>
-                  <span class="case-tag">후보 선택</span>
+                  <span class="case-cat">동명·유사 파일 선택 칩</span>
+                  <span class="case-tag">좌측 하단 선택</span>
                 </div>
                 <div class="case-cmd">“회의록 요약해줘” / “미팅 노트 찾아줘”</div>
-                <p class="case-result">파일명·본문·영문명까지 탐색. 후보가 여럿이면 <strong>번호로 묻고</strong> 고른 파일만 처리.</p>
+                <p class="case-result">한영 파일명·본문까지 찾고, 후보가 여럿이면 <strong>선택 칩으로 물어</strong> 고른 것만 처리.</p>
               </div>
 
               <div class="case-card c-green">
                 <div class="case-top">
-                  <span class="case-cat">폴더 분류·이동 + 승인 + 되돌리기</span>
-                  <span class="case-tag">승인 · Undo</span>
+                  <span class="case-cat">HWPX · PDF 변환 &amp; CSV 합치기</span>
+                  <span class="case-tag">문서 자동화</span>
                 </div>
-                <div class="case-cmd">“a, b, c.txt 보관 폴더로 이동해줘. 같은 이름은 건드리지 마”</div>
-                <p class="case-result">이미 있는 <strong>보관/b.txt 제외</strong>, 나머지만 호출마다 승인 후 이동. <strong>Undo</strong>로 즉시 원위치.</p>
-              </div>
-
-              <div class="case-card c-blue">
-                <div class="case-top">
-                  <span class="case-cat">HWPX · PDF · MD 문서 포맷 변환</span>
-                  <span class="case-tag">문서 변환</span>
-                </div>
-                <div class="case-cmd">“공문.hwpx 핵심 정리하고 PDF로 변환해줘”</div>
-                <p class="case-result">한글(HWPX)·워드·PDF 본문을 바로 읽고, PDF·DOCX·TXT로 <strong>승인 후 변환</strong>.</p>
-              </div>
-
-              <div class="case-card c-green">
-                <div class="case-top">
-                  <span class="case-cat">여러 CSV·메모 합쳐 보고서 작성</span>
-                  <span class="case-tag">일괄 요약</span>
-                </div>
-                <div class="case-cmd">“매출 폴더 csv 4개 합쳐서 합계.md에 저장해줘”</div>
-                <p class="case-result">폴더 전체를 빠짐없이 읽어 통합 표 생성. <strong>미리보기 승인</strong> 후 새 파일로 저장.</p>
-              </div>
-
-              <div class="case-card c-purple">
-                <div class="case-top">
-                  <span class="case-cat">오른쪽 ⌥ 음성 명령 &amp; 후속 대화</span>
-                  <span class="case-tag">Whisper</span>
-                </div>
-                <div class="case-cmd">“정리전메모.txt 요약해줘” → “그 요약을 요약.txt로 저장해줘”</div>
-                <p class="case-result">오른쪽 ⌥ 눌러 말하면 받아 적고, <strong>직전 대화 파일</strong>을 기억해 다음 작업으로 연결.</p>
+                <div class="case-cmd">“공문.hwpx PDF 변환” · “매출 csv 4개 합계.md 저장”</div>
+                <p class="case-result">한글(HWPX)·워드·PDF·CSV를 읽고 변환·통합 표 작성까지 <strong>승인 후 자동 저장</strong>.</p>
               </div>
 
               <div class="case-card c-red">
@@ -1108,35 +1535,7 @@
                   <span class="case-tag">경계 보호</span>
                 </div>
                 <div class="case-cmd">허용 폴더 밖·심링크 파일 드롭 → 즉시 거부</div>
-                <p class="case-result">지정 폴더 밖 파일이나 심링크·패키지 폴더는 <strong>LLM 호출 전 단계</strong>에서 바로 차단.</p>
-              </div>
-            </div>
-          </article>
-
-          <article class="block">
-            <div class="block-head">
-              <h2 class="block-title">양방향 드래그앤드롭 흐름</h2>
-              <span class="block-note">Finder에서 끌어 넣고, 결과 칩·파일 상자에서 다른 앱으로 복사</span>
-            </div>
-            <div class="dnd-bar">
-              <div class="dnd-node">
-                <strong>Finder에서 끌기</strong>
-                <span>문서·이미지 1개 드롭</span>
-              </div>
-              <div class="dnd-arrow">→</div>
-              <div class="dnd-node hi">
-                <strong>Symbio 첨부</strong>
-                <span>이 파일만 대상 · 폴더 밖 차단</span>
-              </div>
-              <div class="dnd-arrow">→</div>
-              <div class="dnd-node">
-                <strong>음성/텍스트 · 승인</strong>
-                <span>미리보기 확인 후 실행 · Undo</span>
-              </div>
-              <div class="dnd-arrow">→</div>
-              <div class="dnd-node hi">
-                <strong>칩·파일 상자 복사</strong>
-                <span>메일·슬랙·Finder로 복사 전용</span>
+                <p class="case-result">지정 폴더 밖 파일·심링크·패키지 폴더는 <strong>LLM 호출 전 단계</strong>에서 바로 차단.</p>
               </div>
             </div>
           </article>
