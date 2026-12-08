@@ -1,6 +1,6 @@
 # 사용 설명서
 
-설치는 [README](../README.md#설치)를 먼저 본다. 이 문서는 명령 예시, 설정, 화면 기능, 문제 해결을 자세히 적는다.
+설치는 [README](../README.md#설치)를 먼저 보세요. 이 문서는 명령 예시, 설정, 화면 기능, 문제 해결을 자세히 설명합니다.
 
 ## 가능한 명령
 
@@ -9,19 +9,19 @@
 | 작업 | 예시 | 동작과 조건 |
 |---|---|---|
 | 디렉터리 목록 | `voice-action-test 폴더 파일 목록 보여줘` | 허용된 root 안에서 자동 실행 |
-| 크기·날짜 목록 | `가장 용량이 큰 파일이 뭐야?` | `local__list_files`, 읽기 전용 |
-| 비슷한 파일 묶기 | `비슷한 파일끼리 묶어서 보여줘` | `local__group_files`, 읽기 전용 |
-| 파일 검색 | `회의록 파일을 찾아줘` | `local__find_files`(이름→폴더→내용 단계)로 찾고 결과 경로를 다시 검증 |
-| 기본 앱으로 열기 | `a.txt 열어줘` | `local__open_file`, 프로그램·스크립트·앱은 거부 |
+| 크기·날짜 목록 | `가장 용량이 큰 파일이 뭐야?` | 읽기 전용 |
+| 비슷한 파일 묶기 | `비슷한 파일끼리 묶어서 보여줘` | 읽기 전용 |
+| 파일 검색 | `회의록 파일을 찾아줘` | 이름 → 폴더 → 내용 순으로 찾고, 찾은 경로를 다시 검증 |
+| 기본 앱으로 열기 | `a.txt 열어줘` | 프로그램·스크립트·앱은 열지 않음 |
 | 텍스트 파일 읽기 | `test1.md 내용을 읽어줘` | 허용 root 안의 기존 파일만 가능 |
 | 파일 내용 요약 | `test1.md를 요약해줘` | 파일을 읽은 뒤 같은 LLM이 최종 답변 생성 |
 | 모호한 회의록 선택 | `회의록 요약해줘` | 후보 1개면 자동 진행, 여러 개면 번호 선택 요청, 0개면 안전 종료 |
-| 새 텍스트 파일 작성 | `result.txt에 요약을 저장해줘` | 정확한 `write_file` 호출마다 승인 필요 |
+| 새 텍스트 파일 작성 | `result.txt에 요약을 저장해줘` | 저장할 내용을 보여 주고 승인 후 저장 |
 | 기존 텍스트 파일 덮어쓰기 | `result.txt 내용을 ...로 바꿔줘` | overwrite로 표시하고 승인 후 실행 |
 | 파일 삭제 | `voice-action-test/result.txt 파일을 삭제해줘` | 정확한 파일 경로를 표시하고 승인·백업 후 삭제 |
 | 일괄 삭제 | `voice-action-test 폴더의 *.txt 파일을 모두 삭제해줘` | 바로 아래 파일 목록 전체를 표시하고 한 번 승인 후 삭제 |
 | 이동·복사·폴더 생성 | `보고서를 보관 폴더로 옮겨줘` | 원본·목적지를 표시하고 호출마다 승인 |
-| 형식 변환 | `공문.hwpx를 pdf로 바꿔줘` | 새 파일을 만들기 전 승인 |
+| 형식 변환 | `공문.hwpx를 pdf로 바꿔줘` | 새 파일을 만들기 전 승인. hwpx → pdf는 글자만 담김 |
 | 최근 작업 Undo | 앱 `…` 메뉴의 `최근 작업 되돌리기` | 최근 쓰기·이동·복사·폴더 생성 하나 또는 삭제 batch 전체 복원 |
 
 읽기 전용 도구는 자동 실행됩니다. 파일 쓰기와 삭제는 항상 별도 승인이 필요합니다.
@@ -44,11 +44,11 @@ voice-action-test 폴더의 *.txt 파일을 모두 삭제해줘
 voice-action-test 폴더 바로 아래의 모든 파일을 삭제해줘
 ```
 
-상단 `승인` 버튼으로 실행하며 `거절`/승인 대기 중 `취소`는 파일을 변경하지 않습니다.
-`Undo` 버튼 한 번으로 최근 삭제 batch를 복원합니다. 실행 중 취소한 경우 진행 중인 삭제
+대화 안 승인 카드의 `승인하고 삭제` 버튼으로 실행하며, `거절`이나 승인 대기 중 `취소`는 파일을 바꾸지 않습니다.
+`…` 메뉴의 `최근 작업 되돌리기` 한 번으로 최근 삭제 묶음 전체를 복원합니다. 실행 중 취소한 경우 진행 중인 삭제
 batch와 journal 기록이 끝나기를 기다린 뒤 창을 닫습니다. 재실행 후 Undo로 복원할 수 있습니다.
 
-네이티브 앱은 표시된 대상·작업·미리보기를 확인하고 `승인` 버튼을 눌러야 실행합니다. 창이 닫혀 있으면 화면 위 승인 칩으로 묻습니다.
+네이티브 앱은 표시된 대상·작업·미리보기를 확인하고 승인 버튼을 눌러야 실행합니다. 창이 닫혀 있으면 화면 위 승인 칩으로 묻습니다.
 
 ## 되묻기(Clarification)
 
@@ -118,8 +118,6 @@ npm ci
 
 백엔드는 `./native-preview/run.sh`가 처음 실행할 때 `swift build`로 만듭니다.
 
-(`npm run playwright:install`은 보관된 웹 기능을 다시 켤 때만 필요합니다.)
-
 기본 provider는 `GROQ_API_KEY`가 있으면 Groq, 없으면 OpenAI입니다.
 
 ```sh
@@ -147,9 +145,9 @@ OpenAI를 사용할 때는 provider를 `openai`로 지정하고 `OPENAI_API_KEY`
 ./native-preview/run.sh
 ```
 
-화면은 SwiftUI 네이티브 앱 하나입니다(예전 `--interactive`·Tkinter `--ui`는 제거했습니다). 앱은 Swift 백엔드 실행 파일 `symbio-bridge`(`backend/App`)와 JSON lines로 통신하며, 규약은 `docs/native-protocol.md`에 있습니다.
+화면은 SwiftUI 네이티브 앱 하나입니다(예전 `--interactive`·Tkinter `--ui`는 제거했습니다). 앱은 Swift 백엔드 실행 파일 `symbio-bridge`(`backend/App`)와 JSON lines로 통신하며, 규약은 [`native-protocol.md`](native-protocol.md)에 있습니다.
 
-CLI `symbio`(`swift run --package-path backend/App symbio ...`)는 피드백 lesson 관리와 진단용 한 번 실행(`transcript`)만 합니다(아래 "lesson 관리"). 명령 실행은 네이티브 앱에서 합니다.
+CLI `symbio`(`swift run --package-path backend/App symbio ...`)는 피드백 lesson 관리와 진단용 한 번 실행(`transcript`)만 합니다([lesson 관리](self-feedback.md)). 명령 실행은 네이티브 앱에서 합니다.
 provider·모델·허용 폴더는 `config.json`과 `.voice-action/config.env`로 정합니다.
 
 허용 디렉터리는 실행 시 존재하는 실제 디렉터리여야 합니다. 상대경로는 현재 작업 디렉터리를 기준으로 해석되므로 일반적으로 저장소 root에서 실행해야 합니다.
@@ -236,17 +234,9 @@ npm ci
 - 폴더 이동, 다른 파일시스템으로 파일 이동, 휴지통 이동
 - 여러 파일을 하나의 원자적 transaction으로 수정
 - Undo 취소(redo), Undo 이력 조회, 임의 시점 복구
-- 브라우저 클릭, 입력, 로그인, 제출, 다운로드 등 상호작용
-- 사용자 원문에 없는 URL로 이동
-- `file:`, `ftp:` 등 HTTP(S)가 아닌 URL 탐색
-- 운영 모드에서 localhost, loopback IP, link-local IP 탐색
-- URL에 사용자명이나 비밀번호가 포함된 주소 탐색
-- 허용 root 밖의 파일 접근
-- symlink를 이용한 허용 경계 우회
-- 웹 작업이 실패했거나 snapshot을 읽기 전에 파일 쓰기
-- 웹 명령에서 사용자가 명시하지 않은 파일명으로 저장
-- 이미지·오디오·일반 바이너리 파일의 내용 처리
-- macOS 앱 클릭, 키보드 입력, 실행, 창 제어, AX tree 읽기
-- 병렬 도구 실행, 자동 재시도, MCP 자동 재연결
+- 허용 폴더 밖의 파일 접근, 심볼릭 링크로 허용 폴더를 벗어나는 접근
+- 이미지·오디오·일반 바이너리 파일의 내용 읽기(사진 형식 변환은 가능)
+- 서식을 살린 PDF 변환, 엑셀, 이미지 크기 조절, 스캔 PDF 글자 인식
+- 웹 페이지 열기와 다른 앱 조작(지금은 꺼 둠. 다시 켤 때의 규칙은 [동작 원리](internals.md#웹-안전-정책))
 
-메인 모델 호출이 실패하면 `OPENAI_API_KEY`가 있을 때 OpenAI 대체 모델(`VOICE_ACTION_FALLBACK_MODEL`, 기본 `gpt-4o-mini`)로 한 번 다시 부릅니다. 음성은 Swift 앱이 녹음하고 백엔드(`backend/App`의 `Transcribe.swift`)가 글로 바꿔 일반 명령으로 보냅니다(런타임의 `RECORDING`·`TRANSCRIBING` 상태는 쓰지 않습니다).
+메인 모델 호출이 실패하면 `OPENAI_API_KEY`가 있을 때 OpenAI 대체 모델(`VOICE_ACTION_FALLBACK_MODEL`, 기본 `gpt-4o-mini`)로 한 번 다시 부릅니다.

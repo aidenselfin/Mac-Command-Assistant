@@ -1,6 +1,8 @@
 # 개발과 검증
 
-코드를 고치거나 검증하려는 사람을 위한 문서다. 작업 규칙은 [`AGENTS.md`](../AGENTS.md), 구조는 [`ARCHITECTURE.md`](ARCHITECTURE.md).
+코드를 고치거나 검증하려는 사람을 위한 문서입니다. 작업 규칙은 [`AGENTS.md`](../AGENTS.md), 구조는 [`ARCHITECTURE.md`](ARCHITECTURE.md),
+기능별 코드·테스트 표는 [`features.md`](features.md), 설계 결정은 [`decisions.md`](decisions.md),
+앱·백엔드 전송 규약은 [`native-protocol.md`](native-protocol.md), 네이티브 앱은 [`native-preview/README.md`](../native-preview/README.md)에 있습니다.
 
 ## 프로젝트 구조
 
@@ -31,7 +33,7 @@ package.json / package-lock.json
 - SQLite WAL journal을 이용한 create/overwrite Undo와 충돌 감지
 - 도구 결과 크기 제한, 예외·비밀정보 노출 방지
 
-다만 테스트 스위트가 실제 Groq/OpenAI 계정이나 외부 웹사이트의 가용성을 보장하는 것은 아닙니다. 실제 API 호출은 사용자의 키, 네트워크, 선택한 모델의 tool-calling 품질에 영향을 받습니다. macOS Accessibility API도 테스트에서는 adapter를 대체하므로, 실제 권한 설정은 별도로 필요합니다.
+다만 테스트 스위트가 실제 Groq/OpenAI 계정이나 외부 웹사이트의 가용성을 보장하는 것은 아닙니다. 실제 API 호출은 사용자의 키, 네트워크, 선택한 모델의 tool-calling 품질에 영향을 받습니다.
 
 ## 테스트 실행
 

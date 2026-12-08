@@ -1,6 +1,6 @@
 # 자기 피드백 루프
 
-앱이 스스로 실패를 감지해 지침(lesson) 후보나 코드 수정을 제안·검증하는 기능이다. 운영 절차는 [`self-improvement-guide.md`](self-improvement-guide.md).
+앱이 스스로 실패를 감지해 지침(lesson) 후보나 코드 수정을 제안·검증하는 기능입니다. 운영 절차는 [`self-improvement-guide.md`](self-improvement-guide.md)에 있습니다.
 
 기본으로 켜져 있습니다. 명령을 처리하는 동안 사용자 입력, 메인 LLM 요청·응답, 상태 전이, 결과를 `.voice-action/feedback.sqlite3`(권한 600)에 기록하고, 명령이 끝날 때마다 아래 규칙으로 문제를 감지합니다.
 

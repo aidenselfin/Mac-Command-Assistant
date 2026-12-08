@@ -1,7 +1,7 @@
 # 동작 원리와 안전 설계
 
-명령 하나가 모델 → 검사 → 도구 → 승인 → Undo를 거치는 과정과, 각 단계의 안전 장치를 적는다.
-구조 지도는 [`ARCHITECTURE.md`](ARCHITECTURE.md)를 본다.
+명령 하나가 모델 → 검사 → 도구 → 승인 → Undo를 거치는 과정과 각 단계의 안전 장치를 설명합니다.
+구조 지도는 [`ARCHITECTURE.md`](ARCHITECTURE.md)에 있습니다. 음성은 앱이 녹음하고 백엔드(`backend/App`의 `Transcribe.swift`)가 글로 바꿔 일반 명령으로 보냅니다.
 
 ## 처리 흐름
 
@@ -44,7 +44,7 @@ filesystem__read_text_file
 filesystem__write_file
 ```
 
-웹(`web__browser_navigate`·`web__browser_snapshot`)과 macOS 활성 앱(`macos__get_active_app`) 도구는 꺼져 있습니다. 예전 Python 클라이언트 코드는 저장소 기록(커밋 `15e436c` 이전의 `archive/web-macos-mcp/`)에만 남아 있습니다.
+웹(`web__browser_navigate`·`web__browser_snapshot`)과 macOS 활성 앱(`macos__get_active_app`) 도구는 꺼져 있습니다. 예전 Python 클라이언트 코드는 저장소 기록(커밋 `15e436c` 시점의 `archive/web-macos-mcp/`)에만 남아 있습니다.
 
 MCP server가 추가 도구를 제공하더라도 자동으로 노출되지 않습니다. `delete_file`, `move_file`, Playwright action 도구 등은 발견되더라도 제외됩니다. 각 이름은 `namespace__tool` 형식이며 `MCPManager`가 원래 client로 순차 dispatch합니다.
 
@@ -229,10 +229,10 @@ Undo 동작:
 **LLM API 400.** 오류 메시지에 공급자가 알려 준 오류 코드와, 도구 호출이 스키마에 안 맞아 거부된 경우 그 도구 이름과 위반 사유가 들어갑니다(예: `HTTP 400: tool_use_failed — request_clarification: /options: minItems`). 모델이 만든 인자 원문(`failed_generation`)과 요청 내용은 남기지 않습니다. 공급자는 호출을 앱이 보기 전에 스키마로 검사해 어긋나면 응답 전체를 거부하므로(빈 질문 선택지, 9개짜리 목록, 빠진 필수 인자가 400을 만들었음), 모델에 주는 도구 스키마는 코드가 정리합니다. `required`·개수·길이·`oneOf`는 빼고(필수 인자는 도구 설명에 문장으로 적음), 쓰지 않는 인자에 `null`을 쓸 수 있게 하며 앱이 `null`을 버립니다. 검증은 앱이 원래 스키마로 합니다. 변환 형식에는 `jpg` 같은 별칭도 허용 목록에 넣었고, 비어 있는 최종 응답은 한 번 다시 요청합니다.
 
 - LLM과 MCP 호출에는 timeout이 적용됩니다.
-- 자동 retry는 없습니다. timeout이나 transport failure 뒤 해당 MCP session은 재사용하지 않습니다.
+- 도구 호출을 자동으로 다시 시도하지 않습니다. timeout이나 transport failure 뒤 해당 MCP session은 재사용하지 않고, 다음 명령을 시작할 때 연결이 끊겨 있으면 자동으로 다시 연결합니다.
 - MCP 결과 텍스트와 structured payload는 `max_tool_result_chars`로 제한됩니다.
 - 비텍스트 MCP content는 `[UNSUPPORTED:type]` placeholder로 바뀝니다.
 - 잘린 결과에는 `[TRUNCATED]` marker가 추가됩니다.
 - provider/SDK의 예상치 못한 예외는 raw request나 인증정보 없이 오류 유형만 표시합니다.
 - context 종료, EOF, 오류, 취소 시 SDK session과 stdio subprocess를 정리합니다.
-- 실행 중 취소한 MCP session은 재사용하지 않고 연결을 정리합니다. 메뉴에서 다시 연결합니다.
+- 실행 중 취소한 MCP session은 재사용하지 않고 연결을 정리합니다.

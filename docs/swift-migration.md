@@ -15,4 +15,4 @@
 | `tests/test_*.py` | `backend/<모듈>/Tests/` (Swift Testing) |
 
 지킨 것: 한국어 메시지·한도·정렬·보안 검사(허용 폴더, symlink, 승인 nonce), SQLite 스키마와 `.voice-action/` 파일 위치.
-외부 Swift 패키지 없이 Foundation·SQLite3·URLSession·Process만 쓴다. 보관했던 웹·활성 앱 Python 코드(`archive/web-macos-mcp/`)는 옮기지 않았고, 2026-12-08 저장소에서 지웠다(커밋 `15e436c`까지의 기록에 있음).
+외부 Swift 패키지 없이 Foundation·SQLite3·URLSession·Process만 쓴다. 보관했던 웹·활성 앱 Python 코드(`archive/web-macos-mcp/`)는 옮기지 않았고, 2026-12-08 저장소에서 지웠다(커밋 `15e436c` 시점의 기록에 있음).
