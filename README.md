@@ -202,7 +202,7 @@ batch와 journal 기록이 끝나기를 기다린 뒤 창을 닫습니다. 재�
 ### 빠른 설치 (macOS 15+, Xcode 16+, Node.js)
 
 ```bash
-git clone https://github.com/aidenselfin/Mac-Command-Assistant.git symbio && cd symbio && ./setup.sh
+git clone https://github.com/aidenselfin/Symbio.git symbio && cd symbio && ./setup.sh
 ```
 
 처음 실행하면 [Groq 키](https://console.groq.com/keys)를 넣을 파일 위치를 알려 줍니다. 키를 넣고 `./setup.sh`를 다시 실행하면 `~/Applications/Symbio.app`이 설치되고 열립니다.
