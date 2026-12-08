@@ -1249,7 +1249,7 @@
     .bottom-grid {
       flex: 1;
       display: grid;
-      grid-template-columns: 1.15fr 1fr 1.1fr;
+      grid-template-columns: 2.2fr 1.1fr;
       gap: 26px;
       min-height: 0;
     }
@@ -1258,10 +1258,27 @@
       min-height: 0;
     }
 
+    .eval-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+    }
+    .eval-col { display: flex; flex-direction: column; gap: 12px; }
+    .eval-col .chart-box svg { height: 266px; }
+    .eval-col + .eval-col { padding-left: 36px; border-left: 1.5px solid #E5E7EB; }
+    .eval-sub {
+      font-size: 24px;
+      font-weight: 900;
+      color: var(--ink);
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .eval-sub span { font-size: 19px; font-weight: 600; color: var(--muted); }
     .speed {
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 13px;
     }
 
     .sp-row {
@@ -1387,7 +1404,7 @@
     .chart-box {
       border: 1px solid var(--line);
       border-radius: 12px;
-      padding: 16px 16px 12px;
+      padding: 10px 14px 6px;
       background: #FFFFFF;
     }
 
@@ -1955,9 +1972,12 @@
       <section class="bottom-grid">
         <article class="section">
           <div class="section-head">
-            <h2 class="section-title">평가 — 지침 A/B 실험</h2>
-            <span class="section-note">조건별 120회 · 무효 17 → 0건</span>
+            <h2 class="section-title">평가 — 지침 A/B 실험과 응답 속도</h2>
+            <span class="section-note">실제 모델 기준</span>
           </div>
+          <div class="eval-grid">
+          <div class="eval-col">
+          <h3 class="eval-sub">지침 A/B 실험 <span>조건별 120회 · 무효 17 → 0건</span></h3>
           <div class="chart-box">
               <svg viewBox="0 0 840 390" role="img" aria-label="지침 축소 및 코드 이관에 따른 평가 성공률 변화">
                 <line x1="68" y1="38"  x2="816" y2="38"  stroke="#CBD5E1" stroke-width="1.8" stroke-dasharray="6 5" />
@@ -1991,13 +2011,9 @@
                 <text x="693" y="372" text-anchor="middle" font-size="19" font-weight="800" fill="#059669">1,337자 · 무효 0건</text>
               </svg>
           </div>
-        </article>
-
-        <article class="section">
-          <div class="section-head">
-            <h2 class="section-title">평가 — 응답 속도</h2>
-            <span class="section-note">실제 모델 · 승인 대기 제외 · 중앙값</span>
           </div>
+          <div class="eval-col">
+          <h3 class="eval-sub">응답 속도 <span>승인 대기 제외 · 중앙값</span></h3>
           <div class="speed">
             <div class="sp-row"><span class="sp-cmd">“notes.txt 요약해줘”</span><span class="sp-bar"><i style="width: 6%"></i></span><b>1.6초</b></div>
             <div class="sp-row"><span class="sp-cmd">“이 폴더에 뭐 있어?”</span><span class="sp-bar"><i style="width: 7.5%"></i></span><b>2.0초</b></div>
@@ -2006,6 +2022,8 @@
             <div class="sp-row"><span class="sp-cmd">“회의록 요약해줘”</span><span class="sp-bar"><i class="slow" style="width: 52%"></i></span><b>14.1초</b></div>
           </div>
           <p class="sp-note">한 번에 끝나는 명령은 2초 안팎, 후보를 찾고 고르는 명령은 모델을 5~17번 불러 10초 넘게 걸린다.</p>
+          </div>
+          </div>
         </article>
 
         <article class="section limits">
