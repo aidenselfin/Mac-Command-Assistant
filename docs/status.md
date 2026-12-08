@@ -1,9 +1,13 @@
-# 현재 상태 (2026-12-02)
+# 현재 상태 (2026-12-08)
 
 이 문서는 최신 검증·미완료 작업·인수인계만 둔다. 완료 이력은 `git log`와 [`reviews/`](reviews/),
 진행 중인 작업 카드는 웹 패널(`~/.claude/voice-action/worklog.json`)이 맡는다.
 
 # 최근 검증
+- 2026-12-07~08 감사 Round 2~6(레드팀 포함) 수정이 `main`에 들어옴: 드래그앤드롭 양방향·MCP 자동 재연결·문서 인젝션 방어·심링크 우회 차단.
+  리눅스 Swift 6.1.2 실측: `@Test` 675개, 재생 평가 103/108(실패 5건은 리눅스에 `textutil`·`cupsfilter`가 없어서).
+  맥 실측(`check.sh full` 675/675·재생 108/108·`ui-check` 4/4)은 아직 기록이 없다. 절차는 [`reviews/2026-12-08-mac-return-checklist.md`](reviews/2026-12-08-mac-return-checklist.md).
+- 2026-12-08 조교 피드백 반영: README를 소개·기능·설치 중심 80줄로 줄이고 세부는 `docs/`와 `CHANGELOG.md`로 나눔.
 - 2026-12-01 최근 파일 삭제 수정 + 한글 NFD→NFC 정규화·자모 보정(`work/latest-file`, `work/hangul-path-check` 병합):
   실제 모델(Groq gpt-oss-120b) `가장 최근 파일 지워줘` **0/6 → 6/6**, 한글 폴더·파일 **0/6 → 6/6**,
   지침 회귀 **59/60**(이전 51·54·52/60), 한글 과제 **8/18 → 16/18**(`org_group_keyword_move`는 4/6 잔여).
@@ -32,6 +36,9 @@
 - 개발: 화면 반영 검사(`symbio-dev ui-check`), 지침을 `CLAUDE.md`·`AGENTS.md`·스킬로 나눔.
 
 # 미완료·다음 작업
+- 포스터 브랜치 `t3/poster-a1-quality-stabilize`에 조교 지시 반영(학회 포스터 구성) 커밋 10개가 `main`과 갈라져 있다. 병합할지 결정 필요.
+- 저장소 이름이 `aidenselfin/Symbio`로 바뀌었다. README는 새 이름이고, `main`의 포스터 HTML·QR은 옛 이름이다(포스터 브랜치에서는 고쳐짐).
+- 맥에서 위 체크리스트 2~4단계(전체 점검·포스터 PDF 재생성·재설치) 실행.
 0. 실행 중 복구 루프(브랜치 `claude/recovery-loop`, 병합 전): 재생·테스트만 확인. 실제 모델로 R2·R3가 줄었는지,
    `escalation_model`을 켠 비용은 live 평가로 아직 재지 않았다. 끝부분 정책 오류(후보 미확인 등)는 여전히 바로 끝난다.
 1. 읽기 축: `read_whole_file`(5단계) 같은 긴 읽기가 약하다. 파인더 축은 파일 열기 도구 추가 뒤 다시 재야 한다.
