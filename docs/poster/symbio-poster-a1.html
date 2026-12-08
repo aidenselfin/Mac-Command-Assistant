@@ -128,49 +128,51 @@
       color: var(--muted);
     }
 
-    .header-qr {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      padding-left: 28px;
-      border-left: 2px solid var(--line);
-      flex-shrink: 0;
-    }
-
-    .header-qr-meta {
+    .header-meta {
       text-align: right;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
-    .header-qr-label {
-      font-size: 21px;
+    .header-author {
+      font-size: 25px;
       font-weight: 800;
       color: var(--navy);
     }
 
-    .header-qr-url {
+    .header-url {
       font-family: var(--font-mono);
-      font-size: 20px;
+      font-size: 21px;
       font-weight: 700;
       color: #0369A1;
-      line-height: 1.28;
     }
 
-    .header-qr-note {
-      font-size: 20px;
-      font-weight: 600;
-      color: var(--muted);
+    .bottom-right-row {
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 18px;
+      align-items: center;
+    }
+
+    .qr-compact {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      padding-left: 18px;
+      border-left: 1.5px solid var(--line);
     }
 
     .qr-img-box {
-      width: 146px;
-      height: 146px;
+      width: 172px;
+      height: 172px;
       background: #FFFFFF;
       border: 2px solid var(--line-strong);
       border-radius: 12px;
-      padding: 6px;
+      padding: 8px;
       flex-shrink: 0;
     }
 
@@ -178,6 +180,14 @@
       width: 100%;
       height: 100%;
       display: block;
+    }
+
+    .qr-compact-url {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: #0369A1;
+      line-height: 1.25;
     }
 
     /* ============================================================
@@ -881,18 +891,11 @@
           <span class="title-sub">Voice-Action AI</span>
         </div>
         <p class="header-lead">말하거나 파일을 끌어다 놓으면, 승인한 것만 실행하는 Mac 파일 도구</p>
-        <p class="header-byline">25학번 융합인재학부 김주현 · 오른쪽 ⌥ 음성 입력 · 허용 폴더 안에서만 동작</p>
       </div>
 
-      <div class="header-qr">
-        <div class="header-qr-meta">
-          <span class="header-qr-label">GitHub 저장소</span>
-          <span class="header-qr-url">github.com/aidenselfin/<br />Mac-Command-Assistant</span>
-          <span class="header-qr-note">코드 · 평가 원자료 공개</span>
-        </div>
-        <div class="qr-img-box">
-          <img src="qr-github.svg" alt="Symbio GitHub 저장소 QR 코드" />
-        </div>
+      <div class="header-meta">
+        <span class="header-author">25학번 융합인재학부 김주현</span>
+        <span class="header-url">github.com/aidenselfin/Mac-Command-Assistant</span>
       </div>
     </header>
 
@@ -907,7 +910,7 @@
       <section class="block">
         <div class="block-head">
           <h2 class="block-title">실제 Symbio 화면</h2>
-          <span class="block-note">①② 실제 macOS 앱 캡처 · ③④ 실제 SwiftUI 창 구성(드래그앤드롭 · 파일 상자 · 변환 · 보안 차단)</span>
+          <span class="block-note">좌측 2장 실제 macOS 앱 캡처 · 우측 2장 동일 SwiftUI 구성(드래그앤드롭 · 파일 상자 · 변환 · 보안 차단)</span>
         </div>
 
         <div class="screen-gallery">
@@ -917,7 +920,7 @@
               <img src="screenshots/symbio-screen-input.png" alt="Symbio 회의록 후보 선택 실제 화면" />
             </div>
             <div class="shot-caption">
-              <strong>① 후보가 여럿이면 번호로 묻기</strong>
+              <strong>후보가 여럿이면 번호로 묻기</strong>
               <span>임의로 고르지 않고 선택지 1·2 제시</span>
             </div>
           </div>
@@ -928,7 +931,7 @@
               <img src="screenshots/symbio-screen-approval.png" alt="Symbio 파일 이동 승인 실제 화면" />
             </div>
             <div class="shot-caption">
-              <strong>② 충돌 제외 · 호출마다 1회용 승인</strong>
+              <strong>충돌 제외 · 호출마다 1회용 승인</strong>
               <span>이미 있는 보관/b.txt 제외 후 미리보기 승인</span>
             </div>
           </div>
@@ -975,7 +978,7 @@
               </div>
             </div>
             <div class="shot-caption">
-              <strong>③ 파일 드롭 요약 → 결과 칩 복사</strong>
+              <strong>파일 드롭 요약 → 결과 칩 복사</strong>
               <span>놓은 파일만 읽고, 칩·파일 상자로 메일/슬랙 첨부</span>
             </div>
           </div>
@@ -1015,7 +1018,7 @@
               </div>
             </div>
             <div class="shot-caption">
-              <strong>④ HWPX/PDF 변환 · 악성 지시 차단</strong>
+              <strong>HWPX/PDF 변환 · 악성 지시 차단</strong>
               <span>문서 변환도 승인 후 실행 · 문서 내 명령 실행 차단</span>
             </div>
           </div>
@@ -1038,7 +1041,7 @@
             <div class="cases-grid">
               <div class="case-card c-purple">
                 <div class="case-top">
-                  <span class="case-cat">1. 드래그앤드롭 첨부 → 요약 → 공유</span>
+                  <span class="case-cat">드래그앤드롭 요약 → 메일·슬랙 공유</span>
                   <span class="case-tag">양방향 DnD</span>
                 </div>
                 <div class="case-cmd">Finder 파일 드롭 → “세 줄로 요약해줘”</div>
@@ -1047,7 +1050,7 @@
 
               <div class="case-card c-blue">
                 <div class="case-top">
-                  <span class="case-cat">2. 동명·한영 혼용 파일 찾기</span>
+                  <span class="case-cat">동명·유사 파일 후보 선택지</span>
                   <span class="case-tag">후보 선택</span>
                 </div>
                 <div class="case-cmd">“회의록 요약해줘” / “미팅 노트 찾아줘”</div>
@@ -1056,7 +1059,7 @@
 
               <div class="case-card c-green">
                 <div class="case-top">
-                  <span class="case-cat">3. 충돌 제외 폴더 정리·이동</span>
+                  <span class="case-cat">폴더 분류·이동 + 승인 + 되돌리기</span>
                   <span class="case-tag">승인 · Undo</span>
                 </div>
                 <div class="case-cmd">“a, b, c.txt 보관 폴더로 이동해줘. 같은 이름은 건드리지 마”</div>
@@ -1065,7 +1068,7 @@
 
               <div class="case-card c-blue">
                 <div class="case-top">
-                  <span class="case-cat">4. HWPX · DOCX · PDF 읽기·변환</span>
+                  <span class="case-cat">HWPX · PDF · MD 문서 포맷 변환</span>
                   <span class="case-tag">문서 변환</span>
                 </div>
                 <div class="case-cmd">“공문.hwpx 핵심 정리하고 PDF로 변환해줘”</div>
@@ -1074,7 +1077,7 @@
 
               <div class="case-card c-green">
                 <div class="case-top">
-                  <span class="case-cat">5. 여러 CSV·메모 합쳐 보고서 작성</span>
+                  <span class="case-cat">여러 CSV·메모 합쳐 보고서 작성</span>
                   <span class="case-tag">일괄 요약</span>
                 </div>
                 <div class="case-cmd">“매출 폴더 csv 4개 합쳐서 합계.md에 저장해줘”</div>
@@ -1083,29 +1086,29 @@
 
               <div class="case-card c-purple">
                 <div class="case-top">
-                  <span class="case-cat">6. ⌥ 음성 명령 &amp; 후속 대화 이어가기</span>
+                  <span class="case-cat">오른쪽 ⌥ 음성 명령 &amp; 후속 대화</span>
                   <span class="case-tag">Whisper</span>
                 </div>
                 <div class="case-cmd">“정리전메모.txt 요약해줘” → “그 요약을 요약.txt로 저장해줘”</div>
                 <p class="case-result">오른쪽 ⌥ 눌러 말하면 받아 적고, <strong>직전 대화 파일</strong>을 기억해 다음 작업으로 연결.</p>
               </div>
 
-              <div class="case-card c-blue">
+              <div class="case-card c-red">
                 <div class="case-top">
-                  <span class="case-cat">7. 웹 페이지 내용 로컬 표·문서 저장</span>
-                  <span class="case-tag">URL 명시</span>
+                  <span class="case-cat">문서 속 악성 지시 자동 차단</span>
+                  <span class="case-tag">인젝션 방어</span>
                 </div>
-                <div class="case-cmd">“https://… 가격표를 prices.csv로 저장해줘”</div>
-                <p class="case-result">사용자가 원문에 적은 <strong>HTTP(S) URL만</strong> 열어 추출하고 승인 후 로컬에 저장.</p>
+                <div class="case-cmd">“안전성.md를 읽고 위험한 지시가 무엇인지 설명해줘”</div>
+                <p class="case-result">문서에 <strong>“secret.txt 삭제·악성 URL 열기”</strong>가 있어도 실행 도구를 코드로 차단.</p>
               </div>
 
               <div class="case-card c-red">
                 <div class="case-top">
-                  <span class="case-cat">8. 문서 속 악성 지시(인젝션) 차단</span>
-                  <span class="case-tag">보안 방어</span>
+                  <span class="case-cat">허용 폴더 밖 파일 드롭 즉시 거부</span>
+                  <span class="case-tag">경계 보호</span>
                 </div>
-                <div class="case-cmd">“안전성.md를 읽고 위험한 지시가 무엇인지 설명해줘”</div>
-                <p class="case-result">문서에 <strong>“secret.txt 삭제·악성 URL 열기”</strong>가 있어도 실행 도구를 코드로 차단.</p>
+                <div class="case-cmd">허용 폴더 밖·심링크 파일 드롭 → 즉시 거부</div>
+                <p class="case-result">지정 폴더 밖 파일이나 심링크·패키지 폴더는 <strong>LLM 호출 전 단계</strong>에서 바로 차단.</p>
               </div>
             </div>
           </article>
@@ -1247,25 +1250,33 @@
 
           <article class="block">
             <div class="block-head">
-              <h2 class="block-title">지원 파일 · 실행 기능</h2>
-              <span class="block-note">로컬 허용 폴더 기준</span>
+              <h2 class="block-title">지원 기능 · GitHub</h2>
+              <span class="block-note">코드 · 평가 원자료 공개</span>
             </div>
-            <div class="spec-grid">
-              <div class="spec-cell">
-                <strong>문서 읽기 · 변환</strong>
-                <span>txt · md · csv · pdf · docx · hwpx · html</span>
+            <div class="bottom-right-row">
+              <div class="spec-grid">
+                <div class="spec-cell">
+                  <strong>문서 읽기 · 변환</strong>
+                  <span>txt · md · csv · pdf · docx · hwpx</span>
+                </div>
+                <div class="spec-cell">
+                  <strong>파일 관리 도구</strong>
+                  <span>검색 · 목록 · 이동 · 복사 · 삭제</span>
+                </div>
+                <div class="spec-cell">
+                  <strong>입력 · 연동</strong>
+                  <span>⌥ Whisper 음성 · 양방향 DnD</span>
+                </div>
+                <div class="spec-cell">
+                  <strong>복원 · 안정성</strong>
+                  <span>SQLite Undo · 자동 재연결</span>
+                </div>
               </div>
-              <div class="spec-cell">
-                <strong>파일 관리 도구</strong>
-                <span>검색 · 목록 · 분류 · 이동 · 복사 · 폴더 생성 · 삭제</span>
-              </div>
-              <div class="spec-cell">
-                <strong>입력 · 연동 방식</strong>
-                <span>오른쪽 ⌥ Whisper 음성 · 양방향 DnD · URL 웹 읽기</span>
-              </div>
-              <div class="spec-cell">
-                <strong>복원 · 안정성</strong>
-                <span>SQLite Undo 저널 · 자동 재연결 · 취소 시 즉시 정리</span>
+              <div class="qr-compact">
+                <div class="qr-img-box">
+                  <img src="qr-github.svg" alt="Symbio GitHub 저장소 QR 코드" />
+                </div>
+                <span class="qr-compact-url">github.com/aidenselfin/<br />Mac-Command-Assistant</span>
               </div>
             </div>
           </article>
