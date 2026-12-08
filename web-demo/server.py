@@ -41,6 +41,106 @@ SESSION_COOLDOWN_SEC = 1.0
 MAX_MESSAGE_CHARS = 200
 _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
 
+# ===== 외부 공개용 사용량 보호 (이름 로그인 + 하루 한도) =====
+# 한도는 환경변수로 바꿀 수 있다. 날짜는 한국 시간 기준으로 0시에 초기화된다.
+LIMIT_PER_NAME = int(os.environ.get("DEMO_LIMIT_PER_NAME", "15"))    # 이름당 하루 명령 수
+LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "40"))        # 접속 주소당 하루 명령 수
+LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "400"))  # 전체 하루 명령 수
+LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "1500"))     # 전체 하루 AI 호출 수
+DATA_DIR = HERE / "data"
+_usage_lock = threading.Lock()
+_usage: dict[str, Any] = {}
+_tokens: dict[str, str] = {}  # 로그인 토큰 -> 이름
+
+
+def _today() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 9 * 3600))
+
+
+def _usage_load() -> None:
+    global _usage, _tokens
+    DATA_DIR.mkdir(exist_ok=True)
+    f = DATA_DIR / "usage.json"
+    if f.exists():
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            _usage = d.get("usage", {})
+            _tokens = d.get("tokens", {})
+        except Exception:
+            _usage, _tokens = {}, {}
+
+
+def _usage_save() -> None:
+    DATA_DIR.mkdir(exist_ok=True)
+    tmp = DATA_DIR / "usage.json.tmp"
+    tmp.write_text(json.dumps({"usage": _usage, "tokens": _tokens}, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(DATA_DIR / "usage.json")
+
+
+def _day_bucket() -> dict[str, Any]:
+    day = _today()
+    if _usage.get("day") != day:
+        _usage.clear()
+        _usage.update({"day": day, "names": {}, "ips": {}, "cmds": 0, "llm": 0})
+    return _usage
+
+
+def valid_name(raw: str) -> str | None:
+    name = " ".join((raw or "").split())[:20]
+    if len(name) < 2 or any(c in name for c in "<>\"'`{}\\/"):
+        return None
+    return name
+
+
+def login(raw_name: str) -> tuple[str | None, str | None]:
+    name = valid_name(raw_name)
+    if not name:
+        return None, "이름을 2~20자로 입력해 주세요."
+    token = uuid.uuid4().hex
+    with _usage_lock:
+        _tokens[token] = name
+        _usage_save()
+        with open(DATA_DIR / "logins.log", "a", encoding="utf-8") as lf:
+            lf.write(f"{datetime.now().isoformat(timespec='seconds')}\t{name}\n")
+    return token, None
+
+
+def name_for(token: str) -> str | None:
+    return _tokens.get((token or "").strip())
+
+
+def take_command_quota(name: str, ip: str) -> str | None:
+    """명령 1건을 쓸 수 있으면 None, 한도를 넘으면 안내 문구."""
+    with _usage_lock:
+        b = _day_bucket()
+        if b["cmds"] >= LIMIT_GLOBAL_CMDS or b["llm"] >= LIMIT_GLOBAL_LLM:
+            return "오늘 체험 한도가 모두 찼어요. 내일 다시 써 주세요."
+        if b["names"].get(name, 0) >= LIMIT_PER_NAME:
+            return f"한 사람당 하루 {LIMIT_PER_NAME}번까지 체험할 수 있어요."
+        if b["ips"].get(ip, 0) >= LIMIT_PER_IP:
+            return "이 네트워크에서 오늘 쓸 수 있는 횟수를 다 썼어요."
+        b["cmds"] += 1
+        b["names"][name] = b["names"].get(name, 0) + 1
+        b["ips"][ip] = b["ips"].get(ip, 0) + 1
+        _usage_save()
+        return None
+
+
+def remaining_for(name: str) -> int:
+    with _usage_lock:
+        b = _day_bucket()
+        return max(0, LIMIT_PER_NAME - b["names"].get(name, 0))
+
+
+def take_llm_quota() -> bool:
+    with _usage_lock:
+        b = _day_bucket()
+        if b["llm"] >= LIMIT_GLOBAL_LLM:
+            return False
+        b["llm"] += 1
+        _usage_save()
+        return True
+
 
 def load_qwen_env() -> dict[str, str]:
     env: dict[str, str] = {}
@@ -927,6 +1027,9 @@ def call_llm(messages: list[dict[str, Any]], on_wait: Any = None) -> tuple[dict[
     qwen_model = env.get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL
     groq_key = env.get("GROQ_API_KEY", "")
 
+    if not take_llm_quota():
+        raise RuntimeError("오늘 체험 한도가 모두 찼어요. 내일 다시 써 주세요.")
+
     acquired = _llm_semaphore.acquire(blocking=False)
     if not acquired:
         if on_wait:
@@ -1303,11 +1406,39 @@ class DemoHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
+    def _client_ip(self) -> str:
+        ip = self.client_address[0]
+        if ip in ("127.0.0.1", "::1"):
+            ip = (self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For") or ip).split(",")[0].strip()
+        return ip[:64]
+
+    def _gate(self) -> str | None:
+        """로그인과 하루 한도를 확인한다. 통과하면 None, 막히면 응답을 보낸 뒤 사유."""
+        name = name_for(self.headers.get("X-Demo-Token", ""))
+        if not name:
+            self._send_json({"error": "이름을 먼저 입력해 주세요.", "login_required": True}, status=401)
+            return "login"
+        reason = take_command_quota(name, self._client_ip())
+        if reason:
+            self._send_json({"error": reason, "quota": True}, status=429)
+            return "quota"
+        return None
+
     def _session(self) -> DemoSession:
         return get_session(self.headers.get("X-Session-Id", "default"))
 
     def do_GET(self) -> None:
         if self.path in ("/", "/index.html"):
+            host = (self.headers.get("Host") or "").split(":")[0]
+            pub = DATA_DIR / "public_url.txt"
+            if host and host[0].isdigit() and pub.exists():
+                target = pub.read_text(encoding="utf-8").strip()
+                if target.startswith("https://"):
+                    self.send_response(302)
+                    self.send_header("Location", target + "/")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return
             html_path = HERE / "index.html"
             if not html_path.exists():
                 self.send_error(HTTPStatus.NOT_FOUND, "index.html missing")
@@ -1344,6 +1475,11 @@ class DemoHandler(BaseHTTPRequestHandler):
                 })
             return
 
+        if self.path == "/api/me":
+            name = name_for(self.headers.get("X-Demo-Token", ""))
+            self._send_json({"name": name, "remaining": remaining_for(name) if name else 0, "limit": LIMIT_PER_NAME})
+            return
+
         if self.path == "/api/health":
             self._send_json({"ok": True, "model": load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL})
             return
@@ -1351,6 +1487,18 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        if self.path == "/api/login":
+            try:
+                body = self._read_json()
+            except Exception:
+                body = {}
+            token, err = login(str(body.get("name", "")))
+            if err:
+                self._send_json({"error": err}, status=400)
+            else:
+                name = name_for(token) or ""
+                self._send_json({"token": token, "name": name, "remaining": remaining_for(name), "limit": LIMIT_PER_NAME})
+            return
         sess = self._session()
         try:
             body = self._read_json()
@@ -1365,6 +1513,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 return
             if len(text) > MAX_MESSAGE_CHARS:
                 self._send_json({"error": f"명령어는 {MAX_MESSAGE_CHARS}자 이내로 입력해 주세요."}, status=400)
+                return
+            if self._gate():
                 return
             reject_reason = sess.try_begin_turn()
             if reject_reason:
@@ -1388,6 +1538,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 return
             if len(text) > MAX_MESSAGE_CHARS:
                 self._send_json({"error": f"명령어는 {MAX_MESSAGE_CHARS}자 이내로 입력해 주세요."}, status=400)
+                return
+            if self._gate():
                 return
             reject_reason = sess.try_begin_turn()
             if reject_reason:
@@ -1497,6 +1649,7 @@ def detect_lan_ip() -> str:
 
 
 def main() -> None:
+    _usage_load()
     global MAX_CONCURRENT_LLM, _llm_semaphore, _provider_mode
     ap = argparse.ArgumentParser(description="Symbio 웹 체험판 서버")
     ap.add_argument("--host", default="0.0.0.0")
