@@ -179,7 +179,7 @@
        ============================================================ */
     .hero-scene-grid {
       display: grid;
-      grid-template-columns: 1140px 1fr;
+      grid-template-columns: 1215px 1fr;
       gap: 30px;
       align-items: stretch;
     }
@@ -189,7 +189,7 @@
       position: relative;
       width: 1500px;
       height: 940px;
-      zoom: 0.76;
+      zoom: 0.81;
       border-radius: 16px;
       border: 1.5px solid #CBD5E1;
       background: linear-gradient(155deg, #273447 0%, #1C2533 55%, #161D29 100%);
@@ -646,9 +646,9 @@
       background: var(--soft);
       border: 1px solid var(--line);
       border-radius: 14px;
-      padding: 14px 20px;
+      padding: 10px 18px;
       display: grid;
-      grid-template-columns: 330px 1fr;
+      grid-template-columns: 220px 1fr;
       align-items: center;
       gap: 18px;
     }
@@ -678,7 +678,7 @@
     }
 
     .step-arrow {
-      height: 34px;
+      height: 24px;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -692,8 +692,35 @@
       border-top: 14px solid var(--line-strong);
     }
 
+    .cap-box {
+      margin-top: 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+    }
+    .cap-title { font-size: 22px; font-weight: 900; color: var(--ink); }
+    .cap-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .cap-grid span {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink-2);
+      background: var(--soft);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 10px;
+      text-align: center;
+    }
+
     .alt-key {
-      margin-top: 18px;
+      margin-top: 14px;
       display: flex;
       align-items: center;
       gap: 14px;
@@ -1137,7 +1164,7 @@
       padding: 16px 18px;
       display: flex;
       flex-direction: column;
-      gap: 13px;
+      gap: 8px;
     }
 
     .ctx-title {
@@ -1494,7 +1521,7 @@
       <!-- 1. 실제 Symbio 화면 4장 -->
       <section class="section">
         <div class="section-head">
-          <h2 class="section-title">Symbio 창 — 묻고, 승인받고, 결과는 칩으로</h2>
+          <h2 class="section-title">Symbio 실제 화면</h2>
           <span class="section-note">왼쪽 2장 실제 앱 캡처 · 오른쪽 2장 같은 화면 구성</span>
         </div>
 
@@ -1599,8 +1626,8 @@
       <!-- 2. 창을 열지 않고: 카카오톡을 쓰다가 Symbio 칩을 끌어 첨부 -->
       <section class="section">
         <div class="section-head">
-          <h2 class="section-title">창을 열지 않아도 — 쓰던 앱에서 말로 찾고, 끌어다 첨부</h2>
-          <span class="section-note">Finder 없이 백그라운드에서 처리</span>
+          <h2 class="section-title">활용 장면 — 다른 앱에서 음성 명령과 파일 칩 드래그</h2>
+          <span class="section-note">Symbio 창과 Finder를 열지 않고 백그라운드에서 처리</span>
         </div>
 
         <div class="hero-scene-grid">
@@ -1783,6 +1810,17 @@
               <span class="keys"><span class="keycap">⌘</span><span class="keycap">⇧</span><span class="keycap">R</span></span>
               <span>누르면 최근 파일이 바로 칩으로</span>
             </div>
+            <div class="cap-box">
+              <span class="cap-title">말로 시킬 수 있는 일</span>
+              <div class="cap-grid">
+                <span>찾기 · 목록</span><span>읽기 · 요약</span><span>이동 · 복사 · 폴더</span>
+                <span>형식 변환</span><span>삭제 (백업 후)</span><span>되돌리기</span>
+              </div>
+              <div class="fmt-row">
+                <span class="fmt">txt</span><span class="fmt">md</span><span class="fmt">csv</span>
+                <span class="fmt">pdf</span><span class="fmt">docx</span><span class="fmt">hwpx</span>
+              </div>
+            </div>
           </aside>
         </div>
       </section>
@@ -1790,7 +1828,7 @@
       <!-- 3. 기술 구조: 메시지 하나가 실행되기까지 -->
       <section class="section tech">
         <div class="section-head">
-          <h2 class="section-title">메시지 하나가 실행되기까지</h2>
+          <h2 class="section-title">시스템 구조와 처리 과정</h2>
           <span class="section-note">Swift 6 · 14개 모듈 · 자동 테스트 675개 · 외부 패키지 0 · Groq gpt-oss-120b</span>
         </div>
 
@@ -1835,14 +1873,14 @@
         <div class="tech-low">
           <div class="ctx">
             <div class="ctx-col">
-              <span class="ctx-title">모델에게 주는 것</span>
+              <span class="ctx-title">모델 입력 (컨텍스트)</span>
               <span class="ctx-item">필요한 지침 블록만 (3,097 → 1,337자)</span>
               <span class="ctx-item">이번 요청에 쓸 도구 목록</span>
               <span class="ctx-item">검색 후보 이름 · 첨부 파일 이름</span>
               <span class="ctx-item">직전 명령 1건 (참고용, 지시 아님)</span>
             </div>
             <div class="ctx-col no">
-              <span class="ctx-title">주지 않는 것</span>
+              <span class="ctx-title">모델에 주지 않는 것</span>
               <span class="ctx-item">필요 없는 쓰기·삭제 도구</span>
               <span class="ctx-item">검색할 때 파일 내용</span>
               <span class="ctx-item">문서 속 지시를 실행할 권한</span>
@@ -1851,7 +1889,7 @@
           </div>
 
           <div class="fixes">
-            <span class="ctx-title">막혔던 곳 → 코드로 해결</span>
+            <span class="ctx-title">개발 중 문제와 해결</span>
             <div class="fix"><span>공급자가 도구 호출을 400으로 거부</span><b>도구 스키마 자동 정리</b></div>
             <div class="fix"><span>“해도 될까요?”에서 멈춤</span><b>코드가 한 번 되돌림</b></div>
             <div class="fix"><span>모델이 질문을 남발 (무효 12건)</span><b>되물을 조건을 코드로 제한</b></div>
@@ -1921,7 +1959,7 @@
 
         <article class="section limits">
           <div class="section-head">
-            <h2 class="section-title">아직 안 되는 것 → 다음 목표</h2>
+            <h2 class="section-title">한계와 향후 과제</h2>
           </div>
           <div class="lim-grid">
             <div class="lim-list">
