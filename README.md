@@ -43,7 +43,7 @@ Finder에서 파일 하나를 창에 끌어다 놓으면 다음 명령의 대상
 macOS 15 이상, Xcode 16 이상(Swift 6), Node.js가 필요합니다.
 
 ```bash
-git clone https://github.com/aidenselfin/Mac-Command-Assistant.git symbio && cd symbio && ./setup.sh
+git clone https://github.com/aidenselfin/Symbio.git symbio && cd symbio && ./setup.sh
 ```
 
 1. 처음 실행하면 [Groq API 키](https://console.groq.com/keys)를 넣을 파일(`.voice-action/config.env`)을 알려 줍니다.
@@ -76,3 +76,4 @@ OpenRouter·OpenAI 모델로 바꾸는 법과 모든 설정은 [사용 설명서
 | [자기 피드백 루프](docs/self-feedback.md) | 실패를 스스로 감지해 개선 후보를 만들고 검증하는 기능 |
 | [변경 기록](CHANGELOG.md) | 주요 버전별 변화 |
 | [개발과 검증](docs/development.md) · [구조 지도](docs/ARCHITECTURE.md) · [현재 상태](docs/status.md) | 개발자용 |
+| [전체 문서 목록](docs/README.md) | 쓰는 사람·연구·개발 문서 안내 |

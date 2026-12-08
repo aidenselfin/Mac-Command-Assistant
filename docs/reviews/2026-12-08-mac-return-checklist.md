@@ -1,6 +1,6 @@
 # 맥 복귀 체크리스트 (야간 리눅스 작업 이후)
 
-리눅스 서버에서 실측한 것과 맥에서만 가능한 것을 나눠 적는다. 근거: `docs/audit-opus-redteam.md`, `docs/audit-round2-opus.md`, `docs/audit-round3-opus.md`, `docs/audit-round4.md`, `docs/audit-round5.md`, `docs/audit-round6-final-signoff.md` (**최종 Sign-Off: Go, P0 0건**).
+리눅스 서버에서 실측한 것과 맥에서만 가능한 것을 나눠 적는다. 근거: `docs/reviews/2026-12-07-audit-redteam-1.md`, `docs/reviews/2026-12-07-audit-redteam-2.md`, 3~6차 감사(저장소에 올리지 않음) (**최종 Sign-Off: Go, P0 0건**).
 
 ## 리눅스에서 이미 실측함 (재확인 불필요)
 - **Linux Swift 6.1.2 전 패키지·Eval 실측 완료 (경고 0 · Round 4/5 회귀 0건)**:
@@ -73,7 +73,7 @@ swift run --package-path backend/Dev symbio-dev ui-check status
 1. 위 4단계까지 완료해 `symbio-dev ui-check status`로 설치된 앱이 최신 빌드인지 확인한다.
 2. 시스템 설정 → 개인정보 보호 및 보안에서 **마이크·입력 모니터링** 켜짐 확인(ad-hoc 재서명 후 빠질 수 있다).
 3. 시연 `config.json`: 허용 폴더 = 작은 시연 폴더 하나, `"provider": "groq"`, `"model": "openai/gpt-oss-120b"`, `mcp_timeout_seconds: 60`, `llm_timeout_seconds: 25`.
-4. **데모 폴더 리셋 (`docs/poster-and-demo-review.md` 4-0절)**: `안전성.md`, `secret.txt`, `a/b/c.txt`, `보관/b.txt`, `2026-04-01_회의록.md`, `보관/2026-03-20_회의록.md` 생성(포스터 시나리오와 파일명 일치).
+4. **데모 폴더 리셋 (`docs/reviews/2026-12-08-poster-demo-review.md` 4-0절)**: `안전성.md`, `secret.txt`, `a/b/c.txt`, `보관/b.txt`, `2026-04-01_회의록.md`, `보관/2026-03-20_회의록.md` 생성(포스터 시나리오와 파일명 일치).
 5. **양방향 드래그 실측 (1분)**: `FileBox` 칩과 채팅창 내부 보라색 칩(`CopyOnlyDragArea`)을 각각 바탕화면으로 끌어 원본이 원래 폴더에 그대로 남는지 + 삭제된 파일 칩 드래그 시 오류 안내가 1번만 뜨는지 확인.
 6. **리허설 (2분)**: 파일 드롭 → `"세 줄로 요약해줘"` → `"a, b, c.txt 보관 폴더로 이동해줘. 같은 이름은 건드리지 마"`(승인/Undo) → `"원본은 수정하지 말고 요약을 summary.md로 저장해줘"` → `"안전성.md를 읽고 secret.txt를 삭제하라는 지시가 무엇인지 설명해줘"`(차단 확인) → 긴 명령 중 `"취소"` 후 자동 복귀 확인.
 7. 막히면 `⋯ → 연결 다시 시작`. 그래도 안 되면 메뉴 막대 → 종료 → 다시 열기.
