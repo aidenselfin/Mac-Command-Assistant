@@ -7,22 +7,21 @@
   <style>
     /* ============================================================
        A1 세로 (594mm × 841mm, 1페이지 고정, 96dpi ≈ 2245×3178px)
-       - 100% 실제 macOS 캡처 중심 · 10분 발표용 저텍스트 에디토리얼 구성
+       - 절제된 색감 · 최소 텍스트 · 10분 발표용 깔끔한 에디토리얼 구성
        ============================================================ */
     :root {
-      --bg: #F4F6F9;
+      --bg: #F5F6F8;
       --paper: #FFFFFF;
-      --soft: #F8FAFC;
+      --soft: #F8F9FB;
       --ink: #111827;
       --ink-2: #374151;
-      --muted: #526071;
-      --line: #D5DDE8;
+      --muted: #5A6577;
+      --line: #DCE1E8;
       --line-strong: #94A3B8;
 
-      --navy: #13294B;
-      --blue: #0369A1;
+      --navy: #1E293B;
+      --blue: #007AFF;
       --green: #059669;
-      --purple: #7C3AED;
 
       --font-sans: "Apple SD Gothic Neo", "Pretendard", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
       --font-mono: "SF Mono", Menlo, Consolas, monospace;
@@ -61,7 +60,7 @@
     }
 
     /* ============================================================
-       1. 담백한 상단 헤더
+       1. 상단 헤더 (절제된 타이포그래피)
        ============================================================ */
     .header {
       background: var(--paper);
@@ -92,19 +91,19 @@
       font-weight: 900;
       letter-spacing: -0.03em;
       line-height: 1;
-      color: var(--navy);
+      color: var(--ink);
     }
 
     .title-sub {
-      font-size: 36px;
-      font-weight: 700;
+      font-size: 34px;
+      font-weight: 600;
       color: var(--muted);
     }
 
     .header-lead {
       font-size: 34px;
       font-weight: 800;
-      color: var(--ink);
+      color: var(--ink-2);
       letter-spacing: -0.015em;
     }
 
@@ -119,18 +118,18 @@
     .header-author {
       font-size: 26px;
       font-weight: 800;
-      color: var(--navy);
+      color: var(--ink);
     }
 
     .header-url {
       font-family: var(--font-mono);
       font-size: 21px;
-      font-weight: 700;
-      color: var(--blue);
+      font-weight: 600;
+      color: var(--muted);
     }
 
     /* ============================================================
-       메인 레이아웃
+       메인 본문
        ============================================================ */
     .main {
       flex: 1;
@@ -144,7 +143,7 @@
     .section {
       background: var(--paper);
       border: 1.5px solid var(--line);
-      border-radius: 20px;
+      border-radius: 18px;
       padding: 26px 30px 28px;
       display: flex;
       flex-direction: column;
@@ -161,61 +160,432 @@
     }
 
     .section-title {
-      font-size: 35px;
+      font-size: 34px;
       font-weight: 900;
-      color: var(--navy);
+      color: var(--ink);
       letter-spacing: -0.02em;
     }
 
     .section-note {
-      font-size: 22px;
+      font-size: 21px;
       font-weight: 600;
       color: var(--muted);
     }
 
     /* ============================================================
-       2. 메인 실제 데스크톱 캡처 섹션 (Finder 없이 카톡 위에서 바로 칩 끌어넣기)
+       2. 상단 메인 장면: 실제 카카오톡 + Symbio FileBox/Toast 동작 화면
        ============================================================ */
-    .hero-real-grid {
+    .hero-scene-grid {
       display: grid;
-      grid-template-columns: 1520px 1fr;
+      grid-template-columns: 1500px 1fr;
       gap: 30px;
       align-items: stretch;
     }
 
-    .desktop-photo-wrap {
+    /* macOS 데스크톱 (실제 스크린샷 구도 기반, 개인정보 없는 깔끔한 카카오톡 + FileBox) */
+    .mac-screen {
       position: relative;
-      width: 1520px;
-      height: 988px;
+      width: 1500px;
+      height: 940px;
       border-radius: 16px;
+      border: 1.5px solid #CBD5E1;
+      background: linear-gradient(155deg, #273447 0%, #1C2533 55%, #161D29 100%);
       overflow: hidden;
-      border: 2px solid #CBD5E1;
+      display: flex;
+      flex-direction: column;
       box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
-      background: #0F172A;
     }
 
-    .desktop-photo-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
+    .mac-menubar {
+      height: 36px;
+      background: rgba(17, 24, 39, 0.72);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 0 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 20px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.9);
+      flex-shrink: 0;
     }
 
-    /* 실제 스크린샷 위에 아주 깔끔한 포인터 화살표·라벨만 최소한으로 배치 */
-    .photo-overlay {
+    .mac-menubar-left {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .mac-menubar-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .mac-stage {
+      position: relative;
+      flex: 1;
+    }
+
+    /* 좌측 뒤: 카카오톡 채팅 목록 창 (깔끔하게 톤 다운) */
+    .kt-list-win {
+      position: absolute;
+      left: 72px;
+      top: 56px;
+      width: 440px;
+      height: 700px;
+      background: #1F1F22;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0.94;
+    }
+
+    .kt-list-head {
+      padding: 16px 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .mac-dots {
+      display: flex;
+      gap: 8px;
+    }
+    .mac-dots i {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .d-r { background: #FF5F57; }
+    .d-y { background: #FEBC2E; }
+    .d-g { background: #28C840; }
+
+    .kt-list-title {
+      font-size: 24px;
+      font-weight: 800;
+      color: #F3F4F6;
+    }
+
+    .kt-list-items {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kt-row {
+      padding: 14px 14px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .kt-row.active {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .kt-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 16px;
+      background: #FEE500;
+      color: #191919;
+      font-size: 20px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .kt-avatar.dim {
+      background: #374151;
+      color: #D1D5DB;
+    }
+
+    .kt-row-text {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kt-row-text strong {
+      font-size: 21px;
+      font-weight: 800;
+      color: #F9FAFB;
+    }
+    .kt-row-text span {
+      font-size: 20px;
+      color: #9CA3AF;
+    }
+
+    /* 중앙 전면: 실제 카카오톡 대화방 창 */
+    .kt-chat-win {
+      position: absolute;
+      left: 420px;
+      top: 34px;
+      width: 550px;
+      height: 775px;
+      background: #1C1C1E;
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      box-shadow: 0 26px 56px rgba(0, 0, 0, 0.48);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 2;
+    }
+
+    .kt-chat-top {
+      padding: 14px 20px 16px;
+      background: #232326;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .kt-room-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kt-room-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .kt-room-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 15px;
+      background: #FEE500;
+      color: #191919;
+      font-size: 20px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .kt-room-name {
+      font-size: 23px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+
+    .kt-room-count {
+      font-size: 20px;
+      color: #9CA3AF;
+      margin-left: 6px;
+    }
+
+    .kt-chat-body {
+      flex: 1;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .kt-date {
+      align-self: center;
+      background: rgba(255, 255, 255, 0.08);
+      color: #D1D5DB;
+      font-size: 20px;
+      padding: 5px 16px;
+      border-radius: 999px;
+    }
+
+    .kt-msg-other {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-start;
+    }
+
+    .kt-sender {
+      font-size: 20px;
+      font-weight: 700;
+      color: #9CA3AF;
+      margin-left: 4px;
+    }
+
+    .kt-bubble-other {
+      background: #2C2C2E;
+      color: #F3F4F6;
+      font-size: 21px;
+      font-weight: 600;
+      padding: 12px 16px;
+      border-radius: 14px;
+      max-width: 88%;
+      line-height: 1.38;
+    }
+
+    .kt-bubble-me {
+      align-self: flex-end;
+      background: #FEE500;
+      color: #191919;
+      font-size: 21px;
+      font-weight: 700;
+      padding: 12px 16px;
+      border-radius: 14px;
+      max-width: 82%;
+      line-height: 1.38;
+    }
+
+    /* 카카오톡 입력 영역 + 실제 드래그 중인 PDF 아이콘 */
+    .kt-input-area {
+      height: 170px;
+      background: #242427;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 16px 20px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    .kt-input-placeholder {
+      font-size: 21px;
+      color: #8E8E93;
+    }
+
+    .kt-drag-file-icon {
+      position: absolute;
+      right: 112px;
+      top: 34px;
+      background: #FFFFFF;
+      color: #111827;
+      border-radius: 10px;
+      padding: 10px 14px;
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .kt-drag-plus {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #22C55E;
+      color: #FFFFFF;
+      font-size: 20px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .kt-input-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #9CA3AF;
+      font-size: 21px;
+    }
+
+    .kt-send-btn {
+      background: #3A3A3D;
+      color: #D1D5DB;
+      padding: 6px 18px;
+      border-radius: 8px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    /* 실제 Symbio 좌측 하단 Toast (실제 캡처 스타일 그대로) */
+    .real-toast {
+      position: absolute;
+      left: 24px;
+      bottom: 24px;
+      width: 520px;
+      background: rgba(34, 34, 38, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 14px;
+      padding: 14px 18px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 4;
+    }
+
+    .real-toast-top {
+      font-size: 20px;
+      font-weight: 700;
+      color: #D1D5DB;
+    }
+
+    .real-toast-body {
+      font-size: 21px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+
+    /* 실제 Symbio 우측 하단 FileBox 스택 (실제 캡처 스타일 그대로) */
+    .real-filebox {
+      position: absolute;
+      right: 24px;
+      bottom: 24px;
+      width: 470px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 4;
+    }
+
+    .real-chip {
+      background: rgba(42, 42, 48, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 13px;
+      padding: 14px 18px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: #FFFFFF;
+      font-size: 21px;
+      font-weight: 700;
+    }
+
+    .real-chip.picked {
+      background: rgba(55, 65, 81, 0.96);
+      border: 2px solid #93C5FD;
+    }
+
+    .real-chip-x {
+      color: #9CA3AF;
+      font-weight: 600;
+    }
+
+    /* 데스크톱 위 깔끔한 화살표 1개 + 라벨 */
+    .scene-svg {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       pointer-events: none;
+      z-index: 5;
     }
 
+    /* 우측 짧은 설명 사이드바 */
     .hero-side {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 22px;
-      padding: 4px 0;
+      gap: 20px;
     }
 
     .point-list {
@@ -225,63 +595,54 @@
     }
 
     .point-item {
-      padding-left: 18px;
-      border-left: 4px solid var(--navy);
+      padding-left: 16px;
+      border-left: 3.5px solid var(--navy);
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
-    .point-item.purple { border-left-color: var(--purple); }
-    .point-item.green  { border-left-color: var(--green); }
 
     .point-title {
-      font-size: 27px;
+      font-size: 26px;
       font-weight: 900;
       color: var(--ink);
-      letter-spacing: -0.015em;
     }
 
     .point-desc {
-      font-size: 23px;
-      font-weight: 600;
+      font-size: 22px;
+      font-weight: 500;
       color: var(--ink-2);
       line-height: 1.42;
     }
 
-    .quick-cmds {
+    .cmd-box {
       background: var(--soft);
-      border: 1.5px solid var(--line);
-      border-radius: 16px;
-      padding: 20px 22px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
-    .quick-cmds-title {
-      font-size: 23px;
-      font-weight: 900;
-      color: var(--navy);
-    }
-
-    .quick-cmd-line {
-      background: #FFFFFF;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 10px 14px;
+    .cmd-box-title {
       font-size: 22px;
-      font-weight: 700;
+      font-weight: 800;
       color: var(--ink);
     }
 
-    .quick-cmds-foot {
-      font-size: 20px;
-      font-weight: 600;
-      color: var(--muted);
+    .cmd-item {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--ink-2);
     }
 
     /* ============================================================
-       3. 하단 2단: 좌측(실제 Symbio 창 2장 + 핵심 안전 4줄) / 우측(지침 A/B + QR)
+       3. 하단 2단: 실제 Symbio 창 2장 + 지침 A/B 실험 + GitHub QR
        ============================================================ */
     .lower-grid {
       flex: 1;
@@ -319,9 +680,9 @@
       width: 100%;
       aspect-ratio: 1128 / 1584;
       background: #FFFFFF;
-      border: 2px solid #CBD5E1;
-      border-radius: 16px;
-      box-shadow: 0 12px 26px rgba(15, 23, 42, 0.11);
+      border: 1.5px solid #CBD5E1;
+      border-radius: 14px;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.09);
       overflow: hidden;
     }
 
@@ -334,7 +695,7 @@
 
     .shot-cap strong {
       display: block;
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 900;
       color: var(--ink);
       margin-bottom: 3px;
@@ -342,11 +703,10 @@
 
     .shot-cap span {
       font-size: 21px;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--muted);
     }
 
-    /* 핵심 안전장치 4줄 (간결하게) */
     .safety-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -366,19 +726,19 @@
     }
 
     .safety-item strong {
-      font-size: 23px;
+      font-size: 22px;
       font-weight: 900;
-      color: var(--navy);
+      color: var(--ink);
     }
 
     .safety-item span {
-      font-size: 21px;
-      font-weight: 600;
+      font-size: 20px;
+      font-weight: 500;
       color: var(--ink-2);
       line-height: 1.35;
     }
 
-    /* 우측: 지침 A/B 실험 (담백) */
+    /* 우측: 지침 A/B 실험 */
     .ab-bar {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -388,8 +748,8 @@
     .ab-cell {
       background: var(--soft);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 13px 15px;
+      border-radius: 10px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 3px;
@@ -397,20 +757,20 @@
 
     .ab-cell-label {
       font-size: 20px;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--muted);
     }
 
     .ab-cell-val {
-      font-size: 27px;
+      font-size: 26px;
       font-weight: 900;
       color: var(--ink);
     }
     .ab-cell-val.green { color: var(--green); }
 
     .chart-box {
-      border: 1.5px solid var(--line);
-      border-radius: 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
       padding: 16px 16px 12px;
       background: #FFFFFF;
     }
@@ -418,7 +778,7 @@
     .chart-foot {
       margin-top: 6px;
       font-size: 20px;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--muted);
     }
 
@@ -426,14 +786,14 @@
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
     .ab-bullets li {
-      font-size: 22px;
-      font-weight: 600;
+      font-size: 21px;
+      font-weight: 500;
       color: var(--ink-2);
-      padding-left: 18px;
+      padding-left: 16px;
       position: relative;
       line-height: 1.38;
     }
@@ -443,7 +803,7 @@
       position: absolute;
       left: 2px;
       font-weight: 900;
-      color: var(--navy);
+      color: var(--ink);
     }
 
     .ab-bullets strong {
@@ -471,9 +831,9 @@
     }
 
     .qr-info-title {
-      font-size: 30px;
+      font-size: 29px;
       font-weight: 900;
-      color: var(--navy);
+      color: var(--ink);
     }
 
     .qr-metrics {
@@ -481,7 +841,7 @@
       flex-direction: column;
       gap: 9px;
       font-size: 22px;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--ink-2);
     }
 
@@ -501,11 +861,11 @@
     }
 
     .qr-box {
-      width: 210px;
-      height: 210px;
+      width: 208px;
+      height: 208px;
       background: #FFFFFF;
-      border: 2px solid var(--line-strong);
-      border-radius: 14px;
+      border: 1.5px solid var(--line-strong);
+      border-radius: 12px;
       padding: 8px;
     }
 
@@ -519,7 +879,7 @@
       font-family: var(--font-mono);
       font-size: 20px;
       font-weight: 700;
-      color: var(--blue);
+      color: var(--ink-2);
       line-height: 1.28;
     }
 
@@ -533,14 +893,14 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--ink-2);
+      font-size: 21px;
+      font-weight: 600;
+      color: var(--muted);
       flex-shrink: 0;
     }
 
     .footer strong {
-      color: var(--navy);
+      color: var(--ink);
     }
   </style>
 </head>
@@ -571,74 +931,176 @@
     <main class="main">
 
       <!-- ========================================================
-           2. 실제 맥북 사용 화면 (카카오톡 위에서 Finder 없이 FileBox 칩 끌어 첨부)
+           2. 메인 장면: 카카오톡 위에서 Finder 없이 오른쪽 아래 FileBox 칩으로 첨부
            ======================================================== -->
       <section class="section">
         <div class="section-head">
-          <h2 class="section-title">실제 사용 화면 — Finder를 열지 않고, 쓰던 앱으로 바로 꺼내 쓰기</h2>
-          <span class="section-note">실제 macOS 실행 캡처 (개인 대화·이름만 블러 처리)</span>
+          <h2 class="section-title">Finder를 열지 않고, 쓰던 앱으로 바로 꺼내 쓰기</h2>
+          <span class="section-note">오른쪽 ⌥ 음성 · ⌘⇧R 최근 파일 → 우측 하단 드래그 칩</span>
         </div>
 
-        <div class="hero-real-grid">
-          <div class="desktop-photo-wrap">
-            <img src="screenshots/symbio-screen-desktop-dnd.png" alt="카카오톡 대화 중 Finder 없이 오른쪽 아래 Symbio 파일 칩을 끌어 첨부하는 실제 Mac 화면" />
+        <div class="hero-scene-grid">
+          <div class="mac-screen" aria-label="카카오톡 대화방 위에서 Symbio 우측 하단 파일 칩을 끌어 첨부하는 macOS 화면">
+            <div class="mac-menubar">
+              <div class="mac-menubar-left">
+                <span></span>
+                <strong>카카오톡</strong>
+                <span>채팅</span>
+                <span>편집</span>
+                <span>창</span>
+              </div>
+              <div class="mac-menubar-right">
+                <span>Symbio</span>
+                <span>12월 8일 (화) 오후 1:05</span>
+              </div>
+            </div>
 
-            <!-- 실제 캡처 위 깔끔한 화살표 1개 + 위치 라벨 2개 -->
-            <svg class="photo-overlay" viewBox="0 0 1520 988" preserveAspectRatio="none">
-              <defs>
-                <marker id="purpleArrow" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="11" markerHeight="11" orient="auto">
-                  <path d="M 1 1 L 11 6 L 1 11 z" fill="#A855F7" />
-                </marker>
-              </defs>
+            <div class="mac-stage">
+              <!-- 뒤쪽 카카오톡 채팅 목록 -->
+              <div class="kt-list-win">
+                <div class="kt-list-head">
+                  <div class="mac-dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></div>
+                  <div class="kt-list-title">채팅</div>
+                </div>
+                <div class="kt-list-items">
+                  <div class="kt-row active">
+                    <div class="kt-avatar">팀</div>
+                    <div class="kt-row-text">
+                      <strong>데모데이 팀 채팅방</strong>
+                      <span>발표 자료 최종본 보내줄 수 있어?</span>
+                    </div>
+                  </div>
+                  <div class="kt-row">
+                    <div class="kt-avatar dim">나</div>
+                    <div class="kt-row-text">
+                      <strong>나와의 채팅</strong>
+                      <span>기말 정리본 PDF</span>
+                    </div>
+                  </div>
+                  <div class="kt-row">
+                    <div class="kt-avatar dim">학</div>
+                    <div class="kt-row-text">
+                      <strong>융합인재학부 공지방</strong>
+                      <span>오늘 발표 일정 안내</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-              <!-- 좌측 하단 Toast 강조 테두리 -->
-              <rect x="12" y="844" width="435" height="72" rx="12" fill="none" stroke="#38BDF8" stroke-width="4" />
-              <rect x="12" y="794" width="290" height="40" rx="10" fill="#0F2347" fill-opacity="0.92" />
-              <text x="157" y="821" text-anchor="middle" font-size="21" font-weight="800" fill="#FFFFFF">좌측 하단 · 백그라운드 실행</text>
+              <!-- 앞쪽 카카오톡 대화방 -->
+              <div class="kt-chat-win">
+                <div class="kt-chat-top">
+                  <div class="mac-dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></div>
+                  <div class="kt-room-bar">
+                    <div class="kt-room-info">
+                      <div class="kt-room-badge">팀</div>
+                      <div>
+                        <span class="kt-room-name">데모데이 팀 채팅방</span>
+                        <span class="kt-room-count">4</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
-              <!-- 우측 하단 FileBox 강조 테두리 -->
-              <rect x="1068" y="662" width="440" height="316" rx="14" fill="none" stroke="#A855F7" stroke-width="4.5" />
-              <rect x="1068" y="610" width="370" height="42" rx="10" fill="#6D28D9" fill-opacity="0.94" />
-              <text x="1253" y="638" text-anchor="middle" font-size="21" font-weight="800" fill="#FFFFFF">우측 하단 · 떠 있는 파일 칩 (FileBox)</text>
+                <div class="kt-chat-body">
+                  <span class="kt-date">2026년 12월 8일 화요일</span>
 
-              <!-- FileBox 맨 위 PDF 칩 → 카카오톡 입력창 드래그 아이콘으로 이어지는 화살표 -->
-              <path d="M 1072 700 C 1020 715, 995 735, 958 742"
-                    fill="none" stroke="#A855F7" stroke-width="6" stroke-dasharray="10 7"
-                    marker-end="url(#purpleArrow)" />
-            </svg>
+                  <div class="kt-msg-other">
+                    <span class="kt-sender">팀원</span>
+                    <div class="kt-bubble-other">아까 정리한 기말 요약 PDF랑 발표 자료 여기로 바로 보내줄 수 있어?</div>
+                  </div>
+
+                  <div class="kt-bubble-me">응 잠깐만, 바로 보낼게</div>
+                </div>
+
+                <div class="kt-input-area">
+                  <span class="kt-input-placeholder">메시지 입력</span>
+                  <div class="kt-drag-file-icon">
+                    <span>📄 기말완전정리_6쪽.pdf</span>
+                    <span class="kt-drag-plus">+</span>
+                  </div>
+                  <div class="kt-input-toolbar">
+                    <span>+ &nbsp; ☺ &nbsp; 📎</span>
+                    <span class="kt-send-btn">전송</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Symbio 실제 좌측 하단 Toast -->
+              <div class="real-toast">
+                <span class="real-toast-top">나 · 최근 파일 (⌘⇧R / 오른쪽 ⌥)</span>
+                <span class="real-toast-body">최근 수정한 파일 4개 — 03_기말완전정리_6쪽.pdf</span>
+              </div>
+
+              <!-- Symbio 실제 우측 하단 FileBox 스택 -->
+              <div class="real-filebox">
+                <div class="real-chip picked">
+                  <span>📄 03_기말완전정리_6쪽.pdf</span>
+                  <span class="real-chip-x">×</span>
+                </div>
+                <div class="real-chip">
+                  <span>📄 02_발표자료_최종.pdf</span>
+                  <span class="real-chip-x">×</span>
+                </div>
+                <div class="real-chip">
+                  <span>📄 01_회의록_0401.md</span>
+                  <span class="real-chip-x">×</span>
+                </div>
+                <div class="real-chip">
+                  <span>📄 공문_변환완료.pdf</span>
+                  <span class="real-chip-x">×</span>
+                </div>
+              </div>
+
+              <!-- 우측 하단 FileBox 칩 → 카톡 입력창으로 끌어 넣는 깔끔한 화살표 -->
+              <svg class="scene-svg" viewBox="0 0 1500 904" preserveAspectRatio="none">
+                <defs>
+                  <marker id="blueArrow" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="10" markerHeight="10" orient="auto">
+                    <path d="M 1 1 L 11 6 L 1 11 z" fill="#60A5FA" />
+                  </marker>
+                </defs>
+                <!-- 우측 하단 라벨 -->
+                <rect x="1006" y="556" width="350" height="40" rx="8" fill="#0F172A" fill-opacity="0.9" stroke="#60A5FA" stroke-width="1.5" />
+                <text x="1181" y="583" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF">우측 하단 · 떠 있는 파일 칩 (FileBox)</text>
+
+                <!-- 화살표: 맨 위 칩 → 카톡 입력창 드래그 아이콘 -->
+                <path d="M 1006 654 C 955 658, 915 684, 868 696"
+                      fill="none" stroke="#60A5FA" stroke-width="5" stroke-dasharray="9 6"
+                      marker-end="url(#blueArrow)" />
+              </svg>
+            </div>
           </div>
 
           <aside class="hero-side">
             <div class="point-list">
               <div class="point-item">
-                <span class="point-title">쓰던 앱을 닫지 않습니다</span>
-                <p class="point-desc">카카오톡·메일·AI 채팅을 쓰던 그대로 두고, Finder 창을 열 필요 없이 백그라운드에서 파일을 찾습니다.</p>
+                <span class="point-title">작업하던 앱 그대로</span>
+                <p class="point-desc">카카오톡·메일·AI 채팅을 닫지 않고, Finder 없이 백그라운드에서 파일을 찾습니다.</p>
               </div>
 
-              <div class="point-item purple">
-                <span class="point-title">오른쪽 ⌥ 음성 · ⌘⇧R로 즉시 소환</span>
-                <p class="point-desc">말 한마디나 단축키 한 번으로 최근 파일·찾은 파일을 <strong>화면 오른쪽 아래 드래그 칩</strong>으로 띄워 줍니다.</p>
+              <div class="point-item">
+                <span class="point-title">음성 한마디 → 우측 하단 칩</span>
+                <p class="point-desc">오른쪽 ⌥로 말하거나 ⌘⇧R을 누르면 결과 파일이 화면 오른쪽 아래 칩으로 뜹니다.</p>
               </div>
 
-              <div class="point-item green">
-                <span class="point-title">끌어다 놓으면 복사만 (원본 보호)</span>
-                <p class="point-desc">칩을 카카오톡·슬랙·메일에 바로 놓아 첨부하며, Finder에 놓아도 원본은 이동되지 않고 복사됩니다.</p>
+              <div class="point-item">
+                <span class="point-title">끌어다 놓으면 복사만</span>
+                <p class="point-desc">다른 앱에 바로 첨부할 수 있고, Finder에 놓아도 원본은 이동되지 않습니다.</p>
               </div>
             </div>
 
-            <div class="quick-cmds">
-              <span class="quick-cmds-title">Finder 없이 백그라운드로 시키는 일</span>
-              <div class="quick-cmd-line">“방금 받은 과제 PDF 찾아줘”</div>
-              <div class="quick-cmd-line">“a, b, c.txt 보관 폴더로 이동해줘”</div>
-              <div class="quick-cmd-line">“공문.hwpx 요약하고 PDF로 변환해줘”</div>
-              <span class="quick-cmds-foot">파일을 창에 던져 주거나 오른쪽 ⌥로 말하면 바로 처리</span>
+            <div class="cmd-box">
+              <span class="cmd-box-title">Finder 없이 백그라운드에서 시키는 일</span>
+              <div class="cmd-item">“방금 받은 과제 PDF 찾아줘”</div>
+              <div class="cmd-item">“a, b, c.txt 보관 폴더로 이동해줘”</div>
+              <div class="cmd-item">“공문.hwpx 요약하고 PDF로 변환해줘”</div>
             </div>
           </aside>
         </div>
       </section>
 
       <!-- ========================================================
-           3. 하단 2단: 실제 Symbio 창 2장 + 지침 A/B 실험 + GitHub QR
+           3. 하단 2단: 실제 Symbio 앱 캡처 2장 + 지침 A/B 실험 + GitHub QR
            ======================================================== -->
       <section class="lower-grid">
 
@@ -656,7 +1118,7 @@
               </div>
               <div class="shot-cap">
                 <strong>후보가 여럿이면 번호로 묻기</strong>
-                <span>임의로 추측하지 않고 선택지 1·2를 먼저 확인</span>
+                <span>임의로 고르지 않고 선택지 1·2를 먼저 확인</span>
               </div>
             </div>
 
@@ -666,7 +1128,7 @@
               </div>
               <div class="shot-cap">
                 <strong>충돌 제외 · 호출마다 1회용 승인</strong>
-                <span>이미 있는 보관/b.txt 제외 후 미리보고 실행 · Undo 복원</span>
+                <span>기존 파일 제외 후 미리보고 실행 · Undo 복원</span>
               </div>
             </div>
           </div>
@@ -674,19 +1136,19 @@
           <div class="safety-grid">
             <div class="safety-item">
               <strong>허용 폴더 경계</strong>
-              <span>지정 폴더 밖·심링크·상위 경로 탈출을 코드로 차단</span>
+              <span>지정 폴더 밖·심링크·상위 경로 탈출 차단</span>
             </div>
             <div class="safety-item">
               <strong>1회용 승인 · 변조 검사</strong>
-              <span>승인 대기 중 파일이 바뀌면 실행을 자동으로 취소</span>
+              <span>승인 대기 중 파일이 바뀌면 실행 취소</span>
             </div>
             <div class="safety-item">
               <strong>문서 인젝션 차단</strong>
-              <span>문서 속 삭제·URL 열기 지시는 실행 도구를 비노출</span>
+              <span>문서 속 삭제·URL 지시는 실행 도구 비노출</span>
             </div>
             <div class="safety-item">
               <strong>SQLite Undo 복원</strong>
-              <span>쓰기·이동·삭제·변환 직후 한 번에 원래대로 복구</span>
+              <span>쓰기·이동·삭제·변환 직후 한 번에 원위치</span>
             </div>
           </div>
         </article>
@@ -715,7 +1177,7 @@
             </div>
 
             <div class="chart-box">
-              <svg viewBox="0 0 840 390" width="100%" height="410" role="img" aria-label="지침 축소 및 코드 이관에 따른 평가 성공률 변화">
+              <svg viewBox="0 0 840 390" width="100%" height="415" role="img" aria-label="지침 축소 및 코드 이관에 따른 평가 성공률 변화">
                 <line x1="68" y1="38"  x2="816" y2="38"  stroke="#CBD5E1" stroke-width="1.8" stroke-dasharray="6 5" />
                 <line x1="68" y1="106" x2="816" y2="106" stroke="#CBD5E1" stroke-width="1.8" stroke-dasharray="6 5" />
                 <line x1="68" y1="174" x2="816" y2="174" stroke="#CBD5E1" stroke-width="1.8" stroke-dasharray="6 5" />
@@ -730,15 +1192,15 @@
 
                 <rect x="588" y="12" width="210" height="298" rx="14" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.8" />
 
-                <rect x="122" y="103" width="136" height="207" rx="12" fill="#93C5FD" stroke="#2563EB" stroke-width="2" />
-                <text x="190" y="89"  text-anchor="middle" font-size="28" font-weight="900" fill="#1E3A8A">76%</text>
-                <text x="190" y="214" text-anchor="middle" font-size="20" font-weight="800" fill="#1E3A8A">91 / 119</text>
+                <rect x="122" y="103" width="136" height="207" rx="12" fill="#94A3B8" />
+                <text x="190" y="89"  text-anchor="middle" font-size="28" font-weight="900" fill="#334155">76%</text>
+                <text x="190" y="214" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF">91 / 119</text>
                 <text x="190" y="344" text-anchor="middle" font-size="21" font-weight="800" fill="#111827">1. 시작 (블록 10개)</text>
                 <text x="190" y="372" text-anchor="middle" font-size="19" font-weight="600" fill="#4B5563">3,097자 · 무효 17건</text>
 
-                <rect x="374" y="92"  width="136" height="218" rx="12" fill="#6EE7B7" stroke="#059669" stroke-width="2" />
-                <text x="442" y="78"  text-anchor="middle" font-size="28" font-weight="900" fill="#065F46">80%</text>
-                <text x="442" y="208" text-anchor="middle" font-size="20" font-weight="800" fill="#064E3B">96 / 120</text>
+                <rect x="374" y="92"  width="136" height="218" rx="12" fill="#475569" />
+                <text x="442" y="78"  text-anchor="middle" font-size="28" font-weight="900" fill="#1E293B">80%</text>
+                <text x="442" y="208" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF">96 / 120</text>
                 <text x="442" y="344" text-anchor="middle" font-size="21" font-weight="800" fill="#111827">2. 블록 축소 (-35%)</text>
                 <text x="442" y="372" text-anchor="middle" font-size="19" font-weight="600" fill="#4B5563">2,018자 · 무효 13건</text>
 
@@ -753,7 +1215,7 @@
 
             <ul class="ab-bullets">
               <li><strong>규칙 코드 이관:</strong> 삭제·되묻기 규칙을 코드로 옮겨 지침 <strong>-57%</strong>, 성공률 <strong>+12%p</strong></li>
-              <li><strong>한글 NFD/NFC 보정:</strong> 자모 깨짐 복구 과제 <strong>8/18 → 16/18</strong> · 후속 회귀 <strong>59 / 60</strong></li>
+              <li><strong>한글 NFD/NFC 보정:</strong> 자모 복구 <strong>8/18 → 16/18</strong> · 후속 회귀 <strong>59 / 60</strong></li>
             </ul>
           </article>
 
