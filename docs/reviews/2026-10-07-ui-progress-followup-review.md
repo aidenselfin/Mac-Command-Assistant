@@ -133,7 +133,7 @@ schema를 느슨하게 만들거나 자동 필터 완화를 복원할 필요가 
 
 ### R4. 큰 파일 안내의 50,012자는 원문 문자 수가 아니다
 
-관련: [S6 캡처](../../artifacts/screenshots/2026-10-07/06-large-file.png),
+관련: [S6 캡처](../evaluations/2026-10-07-screenshots/06-large-file.png),
 `voice_action/planner.py:487`의 `_partial_read`, `mcp_client.py:29`의 TRUNCATION_MARKER.
 
 `TRUNCATION_MARKER='\n[TRUNCATED]'`는 12자다.

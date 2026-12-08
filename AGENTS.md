@@ -12,7 +12,7 @@ Symbio: 자연어 명령(글·음성)을 LLM(OpenRouter/Groq/OpenAI)이 고정�
 1. 이 파일 → 2. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) 구조 지도와 "무엇을 고치려면 어디를 보나"
 → 3. [`docs/features.md`](docs/features.md) 기능별 코드·테스트·eval 표 → 4. [`docs/status.md`](docs/status.md) 현재 상태와 미완료
 → 5. 필요할 때 [`docs/decisions.md`](docs/decisions.md)(왜 이렇게 했나), [`docs/native-protocol.md`](docs/native-protocol.md)(SwiftUI 전송 규약),
-`README.md`(사용자용 전체 설명), `native-preview/AGENTS.md`(Swift 작업 시).
+`README.md`(소개·설치), `docs/usage.md`(사용 설명서), `native-preview/AGENTS.md`(Swift 작업 시).
 기능을 추가·변경하면 `docs/features.md` 표를 같은 커밋에서 고친다.
 
 # 실행 및 검증

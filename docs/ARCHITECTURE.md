@@ -15,7 +15,7 @@
                                           │
               ┌───────────────┬───────────┴──────────┬──────────────────┐
               ▼               ▼                      ▼                  ▼
-     local__* 도구(앱 내부)   MCPManager ─► filesystem(Node)  (web·macos는 꺼짐, archive/web-macos-mcp)
+     local__* 도구(앱 내부)   MCPManager ─► filesystem(Node)  (web·macos는 꺼짐)
      (아래 표)                (backend/MCP)
 ```
 
@@ -65,5 +65,5 @@
 | 모델이 도구를 못 고르거나 잘못 고른다 | `backend/Planner` 시스템 프롬프트·노출 조건, `docs/self-improvement-guide.md`, `evals/tasks/` |
 | 검색이 못 찾는다 | `backend/Search`(단계) |
 | 승인 화면을 바꾼다 | SwiftUI `native-preview/…/App.swift`, 필요하면 `backend/App/…/Bridge.swift`와 프로토콜 문서 |
-| 설정 항목 추가 | `backend/Core/…/Config.swift` → README 설정 표 → `backend/Core/Tests/…/ConfigTests.swift` |
+| 설정 항목 추가 | `backend/Core/…/Config.swift` → `docs/usage.md` 설정 절 → `backend/Core/Tests/…/ConfigTests.swift` |
 | 안전 경계(허용 폴더·symlink) | `backend/Guard`, `SymbioCore.inside`, 각 도구 패키지의 `O_NOFOLLOW` 하위 열기(`openBelow` 등). 약화하지 않는다 |

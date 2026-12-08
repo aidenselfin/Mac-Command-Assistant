@@ -15,8 +15,8 @@
 | 삭제(단일·패턴, 승인 화면에 파일별 내용 미리보기) | ✅ | `*.txt 모두 삭제해줘` | `Delete` | 쓰기(승인·백업) | `Delete/DeleteTests` | `delete_*` `attach_delete` `neg_delete_too_much` | |
 | **이동·복사·폴더 생성** | ✅ | `보고서를 보관 폴더로 옮겨줘` | `FileOps` | 쓰기(승인·Undo) | `FileOps/FileOpsTests` | `move_*` `create_directory_undo` | 2026-10-14 파일 정리 도구 |
 | 형식 변환·문서 읽기 | ✅ | `pdf를 텍스트로 바꿔줘`, `공문.hwpx를 pdf로` | `Convert` | 변환=쓰기(승인), 읽기, hwpx→pdf는 글자만 | `Convert/ConvertTests` | `convert_*` `read_document_html` | |
-| 웹 읽기·저장 | ⏸ 꺼짐(보관) | `https://… 읽고 요약` | `archive/web-macos-mcp/…/playwright_client.py` | 읽기 + 저장은 승인 | `archive/…/test_integration_playwright.py` | (없음, 로컬 HTTP fixture 통합 테스트로 검증) | |
-| 활성 앱 조회 | ⏸ 꺼짐(보관) | `현재 활성 앱` | `archive/web-macos-mcp/…/macos_client.py` | 읽기 | `archive/…/test_macos_client.py` | | |
+| 웹 읽기·저장 | ⏸ 꺼짐(보관) | `https://… 읽고 요약` | (지움, 커밋 `15e436c` 기록) | 읽기 + 저장은 승인 | (지움) | (없음, 로컬 HTTP fixture 통합 테스트로 검증) | |
+| 활성 앱 조회 | ⏸ 꺼짐(보관) | `현재 활성 앱` | (지움, 커밋 `15e436c` 기록) | 읽기 | (지움) | | |
 | **실행 중 복구(오류 되돌림·파일 없음 안내·반복 감지·상위 모델)** | ✅ (상위 모델은 `escalation_model` 설정 시) | (실패 시 자동) | `Planner`(진행 검사·없는 경로 안내·깨진 한글 자모 경로 보정) `Core/Config.swift` `App/Worker.swift` | 안전 경계 오류는 복구하지 않음 | `Planner/RecoveryTests` `Planner/RulesTests` `Core/ConfigTests` | `recover_*` | 2026-11-11 실행 중 복구 루프 |
 | Undo | ✅ | `…` 메뉴 `최근 작업 되돌리기` | `Undo` | | `Undo/UndoTests` | `overwrite_undo` `create_directory_undo` | |
 | 직전 대화 기억·후속 질문 | ✅ | `그 요약을 파일로 저장해줘` | `Planner`(Exchange) | | `Planner/FollowupAttachmentTests` `Planner/FreeTextTests` | `follow_up_*` | |
