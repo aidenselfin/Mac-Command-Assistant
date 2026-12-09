@@ -1441,6 +1441,13 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
         return result
 
 
+class _DiscardWriter:
+    """HEAD 응답에서 본문 쓰기를 버리는 자리표시 writer."""
+    closed = False
+    def write(self, b: bytes) -> int: return len(b)
+    def flush(self) -> None: pass
+
+
 class DemoHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         # 간결한 접속 로그
@@ -1534,6 +1541,22 @@ class DemoHandler(BaseHTTPRequestHandler):
             return
 
         self.send_error(HTTPStatus.NOT_FOUND)
+
+    def end_headers(self) -> None:
+        super().end_headers()
+        if self.command == "HEAD":
+            self._real_wfile = self.wfile
+            self.wfile = _DiscardWriter()  # type: ignore[assignment]  # 헤더는 이미 나갔고 본문만 버린다
+
+    def do_HEAD(self) -> None:
+        # 링크 미리보기(카톡·슬랙)·QR 앱이 먼저 HEAD를 보낸다. GET과 같은 상태·헤더만 주고 본문은 버린다.
+        try:
+            self.do_GET()
+        finally:
+            real = getattr(self, "_real_wfile", None)
+            if real is not None:
+                self.wfile = real  # 같은 연결의 다음 요청·연결 정리는 실제 소켓으로
+                self._real_wfile = None
 
     def do_POST(self) -> None:
         sess = self._session()
