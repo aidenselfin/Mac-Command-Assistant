@@ -690,6 +690,15 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     color: #991b1b;
     font-weight: 500;
   }
+  /* 한도·연타 안내는 고장이 아니므로 빨간 오류가 아닌 부드러운 안내로 보인다. */
+  .hud-reply.notice {
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--warn-soft);
+    border: 1px solid rgba(180, 83, 9, 0.22);
+    color: var(--warn);
+    font-weight: 500;
+  }
 
   .choice-box { display: flex; flex-direction: column; gap: 7px; }
   .choice-question { font-size: 12.5px; font-weight: 700; color: var(--ink); line-height: 1.4; }
@@ -1480,7 +1489,11 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     let res;
     try { res = await fetch(path, opts); } catch (_) { offerReconnectIfGone(); throw new Error(offlineMsg); }
     const data = await res.json().catch(() => ({ error: res.status >= 500 ? offlineMsg : "응답을 읽지 못했어요. 다시 눌러 주세요." }));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (!res.ok) {
+      const e = new Error(data.error || `HTTP ${res.status}`);
+      e.soft = res.status === 429;  // 한도·연타 안내: '오류:' 없이 부드럽게 보인다
+      throw e;
+    }
     return data;
   }
 
@@ -1755,7 +1768,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
           }
           addHistory(commandText, msg);
         } catch (err) {
-          showHudResultMessage(`오류: ${err.message}`, false, true);
+          showHudResultMessage(err.soft ? err.message : `오류: ${err.message}`, false, err.soft ? "notice" : true);
         }
       };
       okBtn.addEventListener("click", () => decide("approve"));
@@ -1771,7 +1784,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
 
     function showHudResultMessage(text, showUndo = false, isBlocked = false, undoLabel = "") {
       const replyEl = document.createElement("div");
-      replyEl.className = "hud-reply" + (isBlocked ? " blocked" : "");
+      replyEl.className = "hud-reply" + (isBlocked === "notice" ? " notice" : isBlocked ? " blocked" : "");
       replyEl.textContent = text;
       hudBody.appendChild(replyEl);
 
@@ -1814,14 +1827,14 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       }
     }
 
-    function fail(errMsg) {
+    function fail(errMsg, soft = false) {
       clearInterval(timer);
       statusDot.classList.remove("busy");
       hudElapsed.textContent = formatDuration(Math.round(performance.now() - started));
-      hudSpinner.innerHTML = `<svg class="ic ic-sm" style="color:var(--danger);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
-      toggleBtn.querySelector(".steps-label").textContent = "중단됨";
+      hudSpinner.innerHTML = `<svg class="ic ic-sm" style="color:var(${soft ? "--warn" : "--danger"});" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+      toggleBtn.querySelector(".steps-label").textContent = soft ? "안내" : "중단됨";
       stepsList.classList.add("collapsed");
-      showHudResultMessage(`오류: ${errMsg}`, false, true);
+      showHudResultMessage(soft ? errMsg : `오류: ${errMsg}`, false, soft ? "notice" : true);
     }
 
     return { upsertStep, finish, fail };
@@ -1877,7 +1890,9 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
           const errJson = await res.json();
           if (errJson && errJson.error) msg = errJson.error;
         } catch (_) {}
-        throw new Error(msg);
+        const e = new Error(msg);
+        e.soft = res.status === 429;  // 한도·연타 안내
+        throw e;
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder("utf-8");
@@ -1910,7 +1925,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
             hud.finish(payload);
           } else if (evType === "error") {
             finished = true;
-            hud.fail(payload.error || "알 수 없는 오류");
+            hud.fail(payload.error || "알 수 없는 오류", !!payload.soft);
           }
         }
       }
@@ -1919,7 +1934,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       // 네트워크가 끊기거나 터널이 바뀌면 브라우저 영어 오류 대신 쉬운 안내를 보인다.
       const offline = err instanceof TypeError || /^HTTP (502|503|504|520|521|522|523|524|530)$/.test(err.message);
       if (offline) offerReconnectIfGone();
-      hud.fail(offline ? "서버와 연결이 잠시 끊겼어요. 잠시 뒤 다시 보내고, 계속 안 되면 QR을 다시 찍어 주세요." : err.message);
+      hud.fail(offline ? "서버와 연결이 잠시 끊겼어요. 잠시 뒤 다시 보내고, 계속 안 되면 QR을 다시 찍어 주세요." : err.message, !offline && !!err.soft);
     } finally {
       lastTurnEndAt = performance.now();
       busy = false;

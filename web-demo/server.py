@@ -2370,7 +2370,8 @@ class DemoHandler(BaseHTTPRequestHandler):
                 run_agent_turn(sess, text, emit=emit, replay=replay)
             except Exception as e:
                 try:
-                    emit("error", {"error": user_error(e)[0]})
+                    msg, code = user_error(e)
+                    emit("error", {"error": msg, "soft": code == 429})
                 except Exception:
                     pass  # 브라우저가 먼저 끊긴 경우
             finally:
