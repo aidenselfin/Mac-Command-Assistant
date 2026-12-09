@@ -14,7 +14,7 @@ python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
 환경변수 또는 `web-demo/.env`·저장소 루트 `.env`(KEY=VALUE 줄)에서 읽는다.
 - `GROQ_API_KEY` — Groq(`openai/gpt-oss-120b`, OpenAI 호환 `/chat/completions`)
 - `SCHOOL_QWEN_BASE_URL`, `SCHOOL_QWEN_API_KEY`, `SCHOOL_QWEN_MODEL` — 학교 Qwen(기본 `Qwen3.8-Flash-Next-NVFP4`)
-- 기본 모드 `auto`: Groq 우선, 실패 시 학교 Qwen으로 폴백.
+- 기본 모드 `auto`: Groq 우선, 실패 시 학교 Qwen으로 폴백. `groq` 모드도 120b가 429·5xx면 같은 Groq의 `openai/gpt-oss-20b`로 넘긴다(`DEMO_GROQ_FALLBACK_MODEL`, 빈 값이면 끔).
 
 ## 사용량 제한
 동시 LLM 호출 3(`--max-concurrent`, 최대 10), 세션당 1초 연타 방지, 명령 200자 제한.

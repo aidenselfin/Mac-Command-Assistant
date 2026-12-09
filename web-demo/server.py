@@ -29,8 +29,10 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = HERE.parent
 DEFAULT_MODEL = "Qwen3.8-Flash-Next-NVFP4"
-GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_BASE_URL = os.environ.get("DEMO_GROQ_BASE_URL", "https://api.groq.com/openai/v1")  # 장애 흉내 시험용으로만 바꾼다
 GROQ_MODEL = "openai/gpt-oss-120b"
+# 120b가 한도(429)·서버 오류로 막히면 같은 Groq의 작은 모델로 넘긴다(모델마다 한도가 따로라 대개 살아 있다).
+GROQ_FALLBACK_MODEL = os.environ.get("DEMO_GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b")
 ALLOWED_ROOT = "/Downloads"
 
 _groq_cooldown_until = 0.0
@@ -988,7 +990,7 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 9. 이 웹 체험판에는 파일 열기(앱으로 띄우기)와 형식 변환(hwp→pdf 등)이 없다. '열어줘'·'보여줘'는 read_file로 읽기만 하면 화면에 원문이 그대로 나가니 답은 짧게 한다. 형식 변환 요청이면 "형식 변환은 Mac 앱에서만 되고 이 체험판에는 없어요"라고 알린다.
 10. 무엇을 할 수 있냐고 물으면 "다운로드 폴더의 파일을 찾고, 읽고 요약하고, 옮기고, 정리하고, 지울 수 있어요. 바꾸는 작업은 승인 뒤에 실행하고 되돌릴 수 있어요."처럼 사용자 입장에서 답한다. 내부 규칙·도구 이름은 말하지 않는다.
 11. 되돌려 달라는 요청이면 "화면의 '되돌리기' 버튼을 누르면 바로 복원돼요"라고 안내한다. 대화 기록의 [사용자가 승인함] 같은 줄은 실제로 일어난 일이다.
-12. 어떤 AI 모델이냐고 물으면 "Symbio는 OpenAI의 공개 모델 gpt-oss-120b를 Groq 서버로 불러 쓰고, 실행은 코드의 안전 장치가 맡아요"처럼 사실대로 답한다.
+12. 어떤 AI 모델이냐고 물으면 "Symbio는 OpenAI의 공개 모델 gpt-oss(평소 120b, 붐비면 20b)를 Groq 서버로 불러 쓰고, 실행은 코드의 안전 장치가 맡아요"처럼 사실대로 답한다.
 13. '점심 뭐 먹었어?', '카페에서 얼마 썼어?'처럼 사용자 자신의 일을 물으면 관련 파일(영수증·회의록 등)을 read_file로 읽고 그 내용으로 답한다.
 14. 두 파일을 비교하라고 하면 날짜만 말하지 말고 각 파일에만 있는 구체적인 항목을 짚는다.
 15. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
@@ -1069,7 +1071,15 @@ def call_llm(messages: list[dict[str, Any]], on_wait: Any = None) -> tuple[dict[
                     if code is not None and code not in (400, 429, 500, 502, 503, 504):
                         raise
                     time.sleep(1.5 if code == 429 else 0.3)
-                    data = _post_chat(GROQ_BASE_URL, groq_key, GROQ_MODEL, messages, timeout=groq_timeout)
+                    try:
+                        data = _post_chat(GROQ_BASE_URL, groq_key, GROQ_MODEL, messages, timeout=groq_timeout)
+                    except (urllib.error.URLError, TimeoutError) as second:
+                        code2 = getattr(second, "code", None)
+                        if not GROQ_FALLBACK_MODEL or (code2 is not None and code2 not in (429, 500, 502, 503, 504)):
+                            raise
+                        sys.stderr.write(f"[fallback] Groq {GROQ_MODEL} 오류({second}) -> {GROQ_FALLBACK_MODEL}\n")
+                        data = _post_chat(GROQ_BASE_URL, groq_key, GROQ_FALLBACK_MODEL, messages, timeout=groq_timeout)
+                        return data, f"Groq {GROQ_FALLBACK_MODEL} (폴백)"
                 return data, f"Groq {GROQ_MODEL}"
             except Exception as e:
                 if _provider_mode == "groq" or not (qwen_base and qwen_key):
