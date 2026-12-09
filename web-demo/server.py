@@ -1308,6 +1308,36 @@ def deictic_content_targets(session: "DemoSession", user_text: str) -> list[str]
     return last_list_paths(session)
 
 
+# 지시어 없이 바로 'txt 파일 전부 요약해줘'·'회의록 다 요약해줘'라고 하면 AI가 10개 중 6개만 읽다 라운드가 끝나
+# '읽은 파일입니다'만 남겼다(실측 2/2). 여럿을 가리키는 말(전부·다·모두·들·씩·둘)과 내용 다루기 말이 같이 있으면
+# 이름·확장자에 맞는 파일을 코드가 모두 미리 읽어 붙인다(직전 목록 지시어와 같은 길).
+BULK_QUANT_RE = re.compile(r"(전부|모두|다\s|다$|[가-힣A-Za-z]들|씩|각각|둘|셋|두\s*개|세\s*개|여러)")
+BULK_VERB_RE = re.compile(r"(요약|합쳐|합치|합계|비교|차이|얼마|총액|더해|핵심)")  # 정리는 폴더 정리(승인)라 뺀다
+BULK_SKIP_RE = re.compile(r"(지워|삭제|옮겨|이동|폴더로|폴더에|보관|버려|치워|그거|그것|이거|이것|걔네|위에)")
+
+
+def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
+    t = user_text.strip()
+    if (session.pending is not None or len(t) > 40 or not BULK_QUANT_RE.search(t)
+            or not BULK_VERB_RE.search(t) or BULK_SKIP_RE.search(t)
+            or ("정리" in t and not re.search(r"(요약|핵심|내용)", t))):  # 'dmg 전부 정리해줘'는 폴더 정리(승인)
+        return []
+    names = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
+    exts = {posixpath.splitext(n)[1][1:].lower() for n in names}
+    conds: list[Any] = []
+    for w in re.findall(r"[가-힣A-Za-z0-9_]+", t):
+        w = re.sub(r"(을|를|은|는|이|가|도|들|파일|파일들)$", "", w) if len(w) > 2 else w
+        lw = w.lower().lstrip(".")
+        if lw in exts:
+            conds.append(lambda n, e=lw: n.lower().endswith("." + e))
+        elif len(w) >= 2 and any(w.lower() in n.lower() for n in names):
+            conds.append(lambda n, k=w.lower(): k in n.lower())
+    if not conds:
+        return []
+    hits = sorted(p for n, p in names.items() if all(c(n) for c in conds))
+    return hits if len(hits) >= 2 else []
+
+
 # '12월 회의록 찾아줘'·'회의록 좀 찾아 줘'는 AI가 목록 대신 파일 하나를 읽어 원문을 보여 주거나(실측 3/4),
 # '어디 있어?'에 크기를 빼 '- 이름 (크기)' 목록이 깨졌다(뒤의 '그거 ~해줘'가 일부만 잡음).
 # 이름으로 찾는 짧은 명령이면 이름에 그 말이 모두 들어간 파일을 코드가 '- 이름 (크기)' 목록으로 답한다.
@@ -1542,6 +1572,9 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
             sys.stderr.write(f"[replay] 전체 한도 소진 -> 녹화 답: {user_text[:40]}\n")
 
         pre_targets = deictic_content_targets(session, user_text) if replay is None else []
+        pre_from = "직전 목록"
+        if not pre_targets and replay is None:
+            pre_targets, pre_from = bulk_content_targets(session, user_text), "이름에 맞는 파일"
         if pre_targets:
             blocks = []
             for i, path in enumerate(pre_targets[:DEICTIC_READ_MAX_FILES]):
@@ -1551,7 +1584,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                 cut = body[:DEICTIC_READ_MAX_CHARS] + ("\n…(이하 생략)" if len(body) > DEICTIC_READ_MAX_CHARS else "")
                 blocks.append(f"<<{name}>>\n{cut}")
                 step_obj = {"id": f"tool_pre_{i}", "kind": "tool", "tool": "read_file", "title": f"파일 내용 읽기 · {name}",
-                            "subtitle": "직전 목록 · 자동 실행", "status": "auto_ok", "detail": "읽기 자동 실행 완료"}
+                            "subtitle": f"{pre_from} · 자동 실행", "status": "auto_ok", "detail": "읽기 자동 실행 완료"}
                 send_event("step_start", {**step_obj, "status": "running"})
                 send_event("step_done", step_obj)
                 steps.append(step_obj)
@@ -1560,9 +1593,11 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                 read_docs[path] = body
             more = len(pre_targets) - DEICTIC_READ_MAX_FILES
             note = f"\n(목록 {len(pre_targets)}개 중 앞의 {DEICTIC_READ_MAX_FILES}개만 읽었다. 답 끝에 나머지 {more}개는 빠졌다고 한 줄로 알려라.)" if more > 0 else ""
+            if re.search(r"(비교|차이)", user_text):
+                note += "\n(비교 요청이다: 원문을 옮겨 적지 말고 파일마다 한 줄로 특징을 쓴 뒤, 끝에 '차이:' 2~3줄로 정리하라.)"
             messages[-1] = {"role": "user", "content": (
-                f"{user_text}\n\n[시스템이 직전 목록의 파일 {min(len(pre_targets), DEICTIC_READ_MAX_FILES)}개를 모두 읽어 둔 원문. "
-                "'그거'는 이 파일 전부를 가리킨다. 파일을 다시 읽지 말고, 아래 원문에 있는 내용·숫자만 써서 파일마다 빠짐없이 답하라. "
+                f"{user_text}\n\n[시스템이 {pre_from}의 파일 {min(len(pre_targets), DEICTIC_READ_MAX_FILES)}개를 모두 읽어 둔 원문. "
+                "명령이 가리킨 파일은 이 파일 전부다. 파일을 다시 읽지 말고, 아래 원문에 있는 내용·숫자만 써서 파일마다 빠짐없이 답하라. "
                 f"원문에 없는 내용은 지어내지 마라.]{note}\n\n" + "\n\n".join(blocks))}
 
         for round_idx in range(1, 7):
