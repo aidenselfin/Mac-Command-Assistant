@@ -2,7 +2,11 @@
 <html lang="ko">
 <head>
 <script>function demoToken() { try { return localStorage.getItem("symbio_demo_token") || ""; } catch (_) { return ""; } }
-function showLogin() { var el = document.getElementById("demoLogin"); if (!el) { document.addEventListener("DOMContentLoaded", showLogin, { once: true }); return; } el.style.display = "flex"; setTimeout(function () { document.getElementById("demoName").focus(); }, 50); }</script>
+function showLogin() { var el = document.getElementById("demoLogin"); if (!el) { document.addEventListener("DOMContentLoaded", showLogin, { once: true }); return; } el.style.display = "flex"; setTimeout(function () { document.getElementById("demoName").focus(); }, 50); }
+// 느린 망에서는 버튼이 본 스크립트보다 먼저 보인다. 그 사이 누른 예시·입력은 잃지 않고 모아 뒀다가 준비되면 보낸다.
+window.__earlyCmd = null;
+document.addEventListener("click", function (e) { if (window.__symbioReady) return; var b = e.target.closest && e.target.closest(".quick-pill"); if (b) { e.preventDefault(); window.__earlyCmd = b.dataset.prompt; } }, true);
+document.addEventListener("submit", function (e) { if (window.__symbioReady || e.target.id !== "chatForm") return; e.preventDefault(); var i = document.getElementById("chatInput"); if (i && i.value.trim()) window.__earlyCmd = i.value; }, true);</script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Symbio — macOS 백그라운드 파일 비서 체험</title>
@@ -1701,9 +1705,11 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
     return { upsertStep, finish, fail };
   }
 
+  let turnStarted = false;
   async function sendMessage(text) {
     if (busy || !text.trim()) return;
     busy = true;
+    turnStarted = true;
     sendBtn.disabled = true;
     chatInput.value = "";
     document.getElementById("quickGuide")?.classList.add("hidden");
@@ -1924,8 +1930,13 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
     micBtn.addEventListener("click", () => showToast("이 브라우저에서는 음성 입력이 지원되지 않습니다."));
   }
 
+  window.__symbioReady = true;
+  if (window.__earlyCmd) { const early = window.__earlyCmd; window.__earlyCmd = null; sendMessage(early); }
+
   api("/api/state").then(state => {
     modelLabel.textContent = `모델: ${state.model}`;
+    // 첫 상태보다 명령이 먼저 끝났으면 그 결과가 최신이므로 덮어쓰지 않는다.
+    if (turnStarted) return;
     renderFiles(state.files);
     updateUndoState(state.can_undo, state.undo_label);
   }).catch(err => {
