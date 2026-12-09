@@ -1295,10 +1295,13 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
 
 <script>
 (() => {
-  let sid = localStorage.getItem("symbio_demo_sid");
+  // 저장소를 막은 브라우저(사생활 보호·일부 앱 내 브라우저)는 localStorage 접근에서 오류를 내 화면 전체가 멈췄다.
+  // 못 쓰면 이 탭에서만 쓰는 세션 ID로 이어 간다.
+  let sid = null;
+  try { sid = localStorage.getItem("symbio_demo_sid"); } catch (_) {}
   if (!sid) {
     sid = "u_" + Math.random().toString(36).slice(2, 10);
-    localStorage.setItem("symbio_demo_sid", sid);
+    try { localStorage.setItem("symbio_demo_sid", sid); } catch (_) {}
   }
 
   const menuClock = document.getElementById("menuClock");
