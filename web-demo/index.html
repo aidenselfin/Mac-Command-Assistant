@@ -1409,6 +1409,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   }
 
   function showToast(msg) {
+    delete toastEl.dataset.kind;
     toastEl.textContent = msg;
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
@@ -1856,13 +1857,20 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     charCount.classList.toggle("show", show);
     charCount.classList.toggle("over", n > MAX_CHARS);
     charCount.textContent = show ? `${n}/${MAX_CHARS}` : "";
+    // 길이 안내 토스트가 떠 있으면 지우는 동안 숫자를 따라 바꾸고, 200자 안이 되면 바로 닫는다.
+    if (toastEl.classList.contains("show") && toastEl.dataset.kind === "length") {
+      if (n > MAX_CHARS) toastEl.textContent = lengthToastText(n);
+      else { toastEl.classList.remove("show"); delete toastEl.dataset.kind; }
+    }
   }
+  function lengthToastText(n) { return `명령은 ${MAX_CHARS}자 안으로 줄여 주세요. (지금 ${n}자)`; }
   chatInput.addEventListener("input", updateCharCount);
   async function sendMessage(text, fromInput = false) {
     if (!text.trim()) return;
     // 너무 긴 명령은 보내기 전에 막는다: 보내면 입력이 지워지고 빨간 '오류:'만 남아 고장처럼 보였다.
     if (text.trim().length > MAX_CHARS) {
-      showToast(`명령은 ${MAX_CHARS}자 안으로 줄여 주세요. (지금 ${text.trim().length}자)`);
+      showToast(lengthToastText(text.trim().length));
+      toastEl.dataset.kind = "length";
       if (fromInput) chatInput.focus();
       return;
     }
