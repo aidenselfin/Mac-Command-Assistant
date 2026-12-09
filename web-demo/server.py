@@ -1285,6 +1285,22 @@ def affirm_by_command(session: "DemoSession", user_text: str) -> bool:
     return session.pending is not None and 0 < len(t) <= 12 and bool(PENDING_AFFIRM_RE.fullmatch(t))
 
 
+# 승인 대기 없이 '승인'·'진행해'·'ㄱㄱ'만 치면 AI가 엉뚱하게 '5개 파일을 삭제할까요?'를 만들거나(실측 1/3) 폴더 목록을 읽었다('확인' 2/2).
+# 직전 답이 되묻는 말(?)이 아니면 AI 없이 '지금 승인할 작업이 없다'고 바로 답한다. '응'·'네'·'지워줘'는 AI가 되물어 자연스러워 그대로 둔다.
+IDLE_APPROVE_RE = re.compile(
+    r"(음|어|아|응|네|넵|예|그래|좋아|ok|okay|yes)*"
+    r"(승인(해|할게|해줘|해주세요|합니다|요)?|확인(해|했어|했어요|해줘|요)?|진행(해|시켜)?(줘|주세요|해|요)?|실행(해)?(줘|주세요|요)?"
+    r"|고고|ㄱㄱ|go|goahead|doit|approve|confirm)")
+
+
+def idle_approve_by_command(session: "DemoSession", user_text: str) -> bool:
+    t = re.sub(r"[\s.,!?~…·'\"]+", "", user_text.strip().lower())
+    if session.pending is not None or not (0 < len(t) <= 12 and IDLE_APPROVE_RE.fullmatch(t)):
+        return False
+    last = next((h["content"] for h in reversed(session.history) if h["role"] == "assistant"), "")
+    return "?" not in last[-80:]
+
+
 # 직전 답의 '- 이름 (크기)' 목록에서 파일 경로를 뽑는다. '회의록_12월 (1).txt (294B)'처럼 이름에 괄호가 있어도 크기 괄호까지 본다.
 LIST_LINE_RE = re.compile(r"^\s*[-•]\s*(.+?)\s*\(\s*\d[\d.,]*\s*(?:B|KB|MB|GB)\b", re.M)
 
@@ -1549,6 +1565,24 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                 "steps": [step_obj], "summary_line": "승인 버튼 대기",
                 "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
                 "used_model": "AI 호출 없음 · 승인 버튼 안내", "pending": pend, "result_chips": [],
+                "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
+                "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
+            }
+            send_event("done", result)
+            return result
+        if idle_approve_by_command(session, user_text):
+            reply_text = "지금 승인을 기다리는 작업이 없어요. '쓸데없는 파일 지워줘'처럼 할 일을 말하면, 바꾸기 전에 승인 버튼을 띄워 드려요."
+            step_obj = {"id": "tool_affirm_idle", "kind": "tool", "tool": "approval_hint", "title": "승인 대기 작업 없음",
+                        "subtitle": "AI 호출 없이 바로", "status": "auto_ok", "detail": f"입력: {user_text}"}
+            send_event("step_start", {**step_obj, "status": "running"})
+            send_event("step_done", step_obj)
+            session.history.append({"role": "user", "content": user_text})
+            session.history.append({"role": "assistant", "content": reply_text})
+            result = {
+                "reply": reply_text, "trace": [{"tool": "approval_hint", "args": {}, "status": "auto_ok", "detail": "대기 작업 없음"}],
+                "steps": [step_obj], "summary_line": "승인 대기 작업 없음",
+                "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
+                "used_model": "AI 호출 없음 · 바로 안내", "pending": None, "result_chips": [],
                 "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
                 "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
             }
