@@ -1318,7 +1318,8 @@ BULK_SKIP_RE = re.compile(r"(지워|삭제|옮겨|이동|폴더로|폴더에|보
 
 def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     t = user_text.strip()
-    if (session.pending is not None or len(t) > 40 or not BULK_QUANT_RE.search(t)
+    quant = bool(BULK_QUANT_RE.search(t))
+    if (session.pending is not None or len(t) > 40
             or not BULK_VERB_RE.search(t) or BULK_SKIP_RE.search(t)
             or ("정리" in t and not re.search(r"(요약|핵심|내용)", t))):  # 'dmg 전부 정리해줘'는 폴더 정리(승인)
         return []
@@ -1335,6 +1336,12 @@ def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     if not conds:
         return []
     hits = sorted(p for n, p in names.items() if all(c(n) for c in conds))
+    if not quant:
+        # '회의록 요약해줘'·'회의록 핵심만 정리해줘'도 AI는 3개 중 11월 하나만 읽고 전체 요약처럼 답했다(실측 4/4).
+        # 여럿 말이 없어도 이름 말 하나에 원본(사본 제외)이 둘 이상 맞으면 모두 읽어 붙인다. '과제 최종'처럼 말이 둘이면 AI에 맡긴다.
+        hits = [p for p in hits if re.sub(r" \(\d+\)(?=\.[^./]+$)", "", p) == p or re.sub(r" \(\d+\)(?=\.[^./]+$)", "", p) not in session.fs]
+        if len(conds) != 1:
+            return []
     return hits if len(hits) >= 2 else []
 
 
