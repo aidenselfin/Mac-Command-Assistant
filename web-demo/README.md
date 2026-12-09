@@ -30,4 +30,4 @@ python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
 `./web-demo/deploy.sh [--no-examples]` — 문법 검사 → 서버 프로세스만 PID로 재시작(터널 주소 유지) → health 대기 → preflight까지 한 번에 한다. `index.html`만 고쳤으면 요청마다 읽으므로 재시작이 필요 없다. `pkill -f 'server.py…'`는 그 명령을 담은 셸까지 죽일 수 있어 쓰지 않는다.
 
 ## 데모 직전 1분 점검
-`python3 web-demo/preflight.py` — 서비스·공개 주소·QR 주소(IP→터널 넘김)·예시 버튼 4개 실제 답·남은 하루 한도·서버 재시작 반복(최근 5분 10번 이상)·로그 크기를 한 번에 확인한다(약 10초, 명령 4번 사용). 실패하면 고치는 명령을 끝에 보여 준다. `--no-examples`는 명령을 보내지 않고, `--qr <주소>`로 QR 주소를 바꾼다.
+`python3 web-demo/preflight.py` — 서비스·공개 주소·QR 주소(IP→터널 넘김)·예시 버튼 4개 실제 답·남은 하루 한도·서버 재시작 반복(최근 5분 10번 이상)·로그 크기·최근 10분 관객 오류(turn-error·Traceback·5xx)를 한 번에 확인한다(약 10초, 명령 4번 사용). 실패하면 고치는 명령을 끝에 보여 준다. `--no-examples`는 명령을 보내지 않고, `--qr <주소>`로 QR 주소를 바꾼다.

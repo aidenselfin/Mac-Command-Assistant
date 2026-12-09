@@ -8,6 +8,7 @@
 4. 예시 버튼 4개를 공개 주소로 실제로 보내 답·승인 칩이 오는지(명령 4번을 쓴다)
 5. 남은 하루 한도
 6. 서버 로그 크기·남은 디스크·최근 5분 서버 재시작 횟수(10번 이상 = 3초 재시작 반복, 배포 몇 번은 괜찮음)
+7. 최근 10분 server.log의 관객이 본 오류(turn-error·Traceback·5xx, HEAD 501 제외)와 AI 재시도·폴백 줄 수
 끝에 '모두 통과' 또는 실패 항목과 고치는 법을 한 줄씩 보여 준다.
 """
 from __future__ import annotations
@@ -45,6 +46,7 @@ FIXES = {
     "example": "data/server.log 끝부분 확인(AI 키·한도), 계속 실패하면 서비스 재시작",
     "loop": "data/server.log 끝 30줄에서 Traceback 확인 → 직전 커밋으로 되돌리고 ./deploy.sh",
     "log": "로그 비우기(서버 무중단): : > data/server.log; : > data/tunnel.log",
+    "errors": "data/server.log에서 grep -nE 'turn-error|Traceback| 5[0-9][0-9] -$' 로 원인 확인 → 코드 탓이면 직전 커밋으로 되돌리고 ./deploy.sh",
     "quota": "한도 늘리기: symbio-demo.service에 DEMO_LIMIT_GLOBAL 등 올리고 재시작",
 }
 
@@ -125,6 +127,49 @@ def recent_server_exits(log: Path, minutes: int = 5) -> int:
                 n += t >= since
                 break
     return n
+
+
+TIME_RE = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})\] ")
+STATUS_RE = re.compile(r'"(\w+) [^"]*" (\d{3}) ')
+
+
+def recent_errors(log: Path, minutes: int = 10, now: datetime | None = None) -> dict:
+    """최근 minutes분 로그에서 관객이 본 오류와 AI 재시도 줄을 센다.
+
+    요청 줄은 [HH:MM:SS]만 있고 [turn-error]·Traceback 줄은 시각이 없어 바로 앞 요청 줄의 시각을 쓴다.
+    HEAD 501(링크 미리보기)·404(엉뚱한 주소)는 관객 화면과 무관해 뺀다.
+    """
+    out = {"user": 0, "exc": 0, "http5": 0, "retry": 0, "last": ""}
+    if not log.exists():
+        return out
+    now = now or datetime.now()
+    since = now - timedelta(minutes=minutes)
+    last_t: datetime | None = None
+    with log.open("rb") as f:
+        f.seek(max(0, log.stat().st_size - 300_000))
+        lines = f.read().decode("utf-8", "ignore").splitlines()
+    for raw in lines:
+        m = TIME_RE.match(raw)
+        if m:
+            t = now.replace(hour=int(m[1]), minute=int(m[2]), second=int(m[3]), microsecond=0)
+            if t > now + timedelta(minutes=1):  # 자정을 넘긴 어제 줄
+                t -= timedelta(days=1)
+            last_t = t
+        if last_t is None or last_t < since:
+            continue
+        if raw.startswith("[turn-error]"):
+            out["user"] += 1
+        elif raw.startswith("Traceback"):
+            out["exc"] += 1
+        elif raw.startswith("[llm]") or raw.startswith("[fallback]"):
+            out["retry"] += 1
+            continue
+        elif m and (s := STATUS_RE.search(raw)) and s[2].startswith("5") and s[1] != "HEAD":
+            out["http5"] += 1
+        else:
+            continue
+        out["last"] = raw[:120]
+    return out
 
 
 def server_age() -> int:
@@ -218,6 +263,13 @@ def main() -> int:
     free_gb = shutil.disk_usage(DATA).free / 1e9
     ok(max(sizes.values()) < 50e6 and free_gb > 1,
        f"로그 server {sizes['server.log'] / 1e3:.0f}KB · tunnel {sizes['tunnel.log'] / 1e3:.0f}KB · 디스크 남음 {free_gb:.0f}GB", "log")
+
+    print("7) 최근 10분 오류")
+    e = recent_errors(DATA / "server.log")
+    hard = e["user"] + e["exc"] + e["http5"]
+    ok(hard == 0 and e["retry"] < 10,
+       f"관객 오류 {e['user']} · 예외 {e['exc']} · 5xx {e['http5']} · AI 재시도·폴백 {e['retry']}"
+       + (f"\n     마지막: {e['last']}" if e["last"] else ""), "errors")
 
     fails = [r for r in results if not r[0]]
     print(f"\n점검 {time.time() - t_start:.0f}초 · ", end="")
