@@ -759,6 +759,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   .quick-pill { display: inline-flex; align-items: center; gap: 4px; }
   .pill-ico { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .quick-pill:hover { background: #fff; transform: translateY(-1px); }
+  body.is-busy .quick-pill { opacity: .5; }
 
   .input-chip {
     height: var(--chip-h);
@@ -1785,8 +1786,11 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   let turnStarted = false;
   let lastTurnEndAt = 0;
   async function sendMessage(text) {
-    if (busy || !text.trim()) return;
+    if (!text.trim()) return;
+    // 처리 중 예시·전송을 조용히 무시하면 관객이 '안 눌린다'고 느낀다 → 이유를 짧게 알린다.
+    if (busy) { showToast("앞 명령을 처리하고 있어요. 끝나면 다시 눌러 주세요."); return; }
     busy = true;
+    document.body.classList.add("is-busy");
     turnStarted = true;
     sendBtn.disabled = true;
     // 서버 연타 방지(직전 명령 끝 1초)에 걸리면 승인 칩이 지워지고 오류만 남는다 → 남은 시간만큼 기다렸다 보낸다.
@@ -1861,6 +1865,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     } finally {
       lastTurnEndAt = performance.now();
       busy = false;
+      document.body.classList.remove("is-busy");
       sendBtn.disabled = false;
       if (!isTouch) chatInput.focus(); // 휴대폰에서 다시 포커스하면 키보드가 올라와 결과를 가린다
     }
