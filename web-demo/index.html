@@ -1724,7 +1724,11 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       cancelBtn.addEventListener("click", () => decide("cancel"));
       hudBody.appendChild(box);
       // 대화창이 낮으면(휴대폰 가로) 버튼이 스크롤 아래로 숨는다 → 버튼이 보이게 끝까지 내린다.
-      requestAnimationFrame(() => { hudBody.scrollTop = hudBody.scrollHeight; });
+      // 칩 전체가 들어가면 질문 줄이 잘리지 않게 칩 위쪽에 맞춘다.
+      requestAnimationFrame(() => {
+        const boxTop = box.getBoundingClientRect().top - hudBody.getBoundingClientRect().top + hudBody.scrollTop;
+        hudBody.scrollTop = box.offsetHeight <= hudBody.clientHeight ? Math.max(0, boxTop - 4) : hudBody.scrollHeight;
+      });
     }
 
     function showHudResultMessage(text, showUndo = false, isBlocked = false) {
