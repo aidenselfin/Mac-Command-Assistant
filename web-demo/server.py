@@ -39,7 +39,7 @@ _groq_cooldown_until = 0.0
 _provider_mode = "auto"  # auto (Groq 우선, 실패 시 학교 Qwen 폴백) | groq | qwen
 
 # 동시 접속 안전장치 (수업 시연용: 5~10명 기준)
-MAX_CONCURRENT_LLM = int(os.environ.get("DEMO_MAX_CONCURRENT", "6"))  # Groq 분당 토큰 25만 안에서 동시 체험자 대기를 줄임
+MAX_CONCURRENT_LLM = int(os.environ.get("DEMO_MAX_CONCURRENT", "20"))  # 실측: 동시 20명 정리 요청이 6이면 대기로 최장 9초, 20이면 4초대·429 0(호출당 약 3.6천 토큰, 분당 25만 한도의 몰림은 재시도·20b 폴백이 받음)
 SESSION_COOLDOWN_SEC = 1.0
 MAX_MESSAGE_CHARS = 200
 _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
@@ -1806,11 +1806,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Symbio 웹 체험판 서버")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8787)
-    ap.add_argument("--max-concurrent", type=int, default=MAX_CONCURRENT_LLM, help="동시 LLM 호출 최대 수 (기본 2)")
+    ap.add_argument("--max-concurrent", type=int, default=MAX_CONCURRENT_LLM, help="동시 LLM 호출 최대 수 (기본 20, 최대 20)")
     ap.add_argument("--provider", choices=("auto", "qwen", "groq"), default="auto", help="LLM 모드 (auto|qwen|groq)")
     args = ap.parse_args()
 
-    MAX_CONCURRENT_LLM = max(1, min(args.max_concurrent, 10))
+    MAX_CONCURRENT_LLM = max(1, min(args.max_concurrent, 20))
     _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
     _provider_mode = args.provider
 

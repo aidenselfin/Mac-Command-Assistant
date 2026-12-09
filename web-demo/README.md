@@ -6,7 +6,7 @@
 ## 실행
 ```
 ./web-demo/start.sh                 # = python3 web-demo/server.py --host 0.0.0.0 --port ${PORT:-8787}
-python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
+python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 20
 ```
 접속: `http://<서버 IP>:8787`
 
@@ -17,7 +17,7 @@ python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
 - 기본 모드 `auto`: Groq 우선, 실패 시 학교 Qwen으로 폴백. `groq` 모드도 120b가 429·5xx면 같은 Groq의 `openai/gpt-oss-20b`로 넘긴다(`DEMO_GROQ_FALLBACK_MODEL`, 빈 값이면 끔).
 
 ## 사용량 제한
-동시 LLM 호출 3(`--max-concurrent`, 최대 10), 세션당 1초 연타 방지, 명령 200자 제한.
+동시 LLM 호출 20(`--max-concurrent`, 최대 20), 세션당 1초 연타 방지, 명령 200자 제한.
 
 ## 외부 서버 공개
 `CLOUDFLARED=<경로> nohup setsid ./run-public.sh &` — 공개 포트 8790에서 서버를 띄우고, HTTPS 임시 터널 주소를 `data/public_url.txt`에 적는다. IP 주소로 들어오면 그 HTTPS 주소로 넘긴다(음성 입력은 HTTPS에서만 동작). 둘 다 꺼지면 다시 띄운다.
