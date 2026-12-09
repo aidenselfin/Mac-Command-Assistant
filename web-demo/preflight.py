@@ -5,7 +5,7 @@
 1. 서비스·내부 서버(127.0.0.1:PORT) 응답
 2. 공개 주소(터널, data/public_url.txt) 응답과 첫 화면
 3. QR 주소(IP)가 지금 공개 주소로 넘기는지
-4. 예시 버튼 4개를 공개 주소의 /api/chat/stream(관객 화면과 같은 경로)으로 보내 답·승인 칩이 오는지,
+4. 예시 버튼 4개를 공개 주소의 /api/chat/stream(관객 화면과 같은 경로)으로 보내 답·승인 칩이 오는지, 승인 칩은 [승인]→[되돌리기]로 폴더가 원상복구되는지,
    첫 이벤트·끝 시간과 5초 넘으면 경고(명령 4번을 쓴다)
 5. 남은 하루 한도
 6. 서버 로그 크기·남은 디스크·최근 5분 서버 재시작 횟수(10번 이상 = 3초 재시작 반복, 배포 몇 번은 괜찮음)
@@ -159,6 +159,39 @@ def fetch_stream(url: str, *, data: dict, sid: str = "", timeout: float = 40):
 
 
 SLOW_SEC = 5.0  # 관객이 기다림을 느끼는 경계
+
+
+def tree_of(raw: bytes) -> list | None:
+    """/api/state·approve·undo 응답의 파일 트리(비교용)."""
+    try:
+        files = json.loads(raw).get("files")
+        # highlighted는 방금 바뀐/복원된 파일 강조 표시라 비교에서 뺀다
+        return [{k: v for k, v in f.items() if k != "highlighted"} for f in files]
+    except Exception:
+        return None
+
+
+def approve_then_undo(base: str, sid: str, before: list | None) -> tuple[bool, str]:
+    """승인 칩의 [승인] → [되돌리기]를 눌러 폴더가 바뀌었다가 명령 전 그대로 돌아오는지 본다."""
+    code, _, raw, dt1 = fetch(base + "/api/approve", data={"decision": "approve"}, sid=sid)
+    try:
+        a = json.loads(raw)
+    except Exception:
+        a = {}
+    if code != 200 or not a.get("ok") or not a.get("can_undo"):
+        return False, f"  └ 승인 버튼: {code} · {a.get('error') or raw[:60]!r}"
+    if tree_of(raw) == before:
+        return False, "  └ 승인 버튼: ok인데 폴더가 그대로"
+    code, _, raw, dt2 = fetch(base + "/api/undo", data={}, sid=sid)
+    try:
+        u = json.loads(raw)
+    except Exception:
+        u = {}
+    if code != 200 or not u.get("ok"):
+        return False, f"  └ 되돌리기 버튼: {code} · {u.get('error') or raw[:60]!r}"
+    if before is not None and tree_of(raw) != before:
+        return False, "  └ 되돌리기 뒤 폴더가 명령 전과 다름"
+    return True, f"  └ 승인 {dt1:.1f}초 → 되돌리기 {dt2:.1f}초, 폴더 원상복구"
 
 
 def server_limits() -> dict[str, int]:
@@ -325,6 +358,7 @@ def main() -> int:
                 ok(False, f"{label}: 화면에서 예시 버튼을 못 찾음", "example")
                 continue
             time.sleep(1.1)  # 세션 연타 방지(1초)에 걸리지 않게
+            before = tree_of(fetch(base + "/api/state", sid=sid)[2])
             code, first, dt, ev, res = fetch_stream(base + "/api/chat/stream", data={"message": prompt}, sid=sid)
             reply = (res.get("reply") or "").replace("\n", " ")
             pending = bool(res.get("pending"))
@@ -336,6 +370,8 @@ def main() -> int:
             ok(bool(good), f"{label}: {code} {timing}{extra}{' ⚠느림' if slow else ''} · {short or res.get('error') or ev or '이벤트 없음'}", "example")
             if slow:
                 warns.append(f"{label} {SLOW_SEC:g}초 넘음(첫 이벤트 {first or 0:.1f}·끝 {dt:.1f}초)")
+            if pending and good:  # 관객이 누르는 승인·되돌리기 버튼도 끝까지 눌러 본다
+                ok(*approve_then_undo(base, sid, before), "example")
             if pending:  # 다음 예시가 같은 가상 폴더에서 돌게 승인 대기를 지운다
                 fetch(base + "/api/reset", data={}, sid=sid)
 
