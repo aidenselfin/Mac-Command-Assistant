@@ -1259,6 +1259,18 @@ def undo_by_command(session: "DemoSession", user_text: str) -> bool:
             and bool(UNDO_CMD_RE.search(t)) and not UNDO_SKIP_RE.search(t))
 
 
+# 승인 칩이 떠 있을 때 '취소'·'아니'·'잠깐'·'no'만 치면 AI 없이 코드가 이번 제안을 취소한다('no'를 AI가 '각각 지울까요?'로 읽은 실측).
+PENDING_CANCEL_RE = re.compile(
+    r"(음|어|아)?(아니(요|야|오)?|아뇨|노|취소(해|할래|해줘|해주세요|해요|요)?|잠깐(만)?(요)?|기다려(줘|요)?|멈춰(줘|요)?|그만(해|둬|둘래)?(줘|요)?"
+    r"|(아니)?하지마(요|세요)?|하지말아(줘|요)?|안(해|할래|지울래)(도돼)?(요)?|됐어(요)?|지우지마(요|세요)?|정리하지마(요|세요)?"
+    r"|no|nope|cancel|stop|wait|nevermind|dont|don'?t)(요)?")
+
+
+def cancel_by_command(session: "DemoSession", user_text: str) -> bool:
+    t = re.sub(r"[\s.,!?~…·'\"]+", "", user_text.strip().lower())
+    return session.pending is not None and 0 < len(t) <= 12 and bool(PENDING_CANCEL_RE.fullmatch(t))
+
+
 # 직전 답의 '- 이름 (크기)' 목록에서 파일 경로를 뽑는다. '회의록_12월 (1).txt (294B)'처럼 이름에 괄호가 있어도 크기 괄호까지 본다.
 LIST_LINE_RE = re.compile(r"^\s*[-•]\s*(.+?)\s*\(\s*\d[\d.,]*\s*(?:B|KB|MB|GB)\b", re.M)
 
@@ -1488,6 +1500,27 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
 
     started_all = time.time()
     with session.lock:
+        if cancel_by_command(session, user_text):
+            summary = str(session.pending.get("summary") or "") if session.pending else ""
+            session.pending = None
+            session.last_changed_paths = []
+            reply_text = "요청을 취소했습니다. 파일은 변경되지 않았습니다."
+            step_obj = {"id": "tool_cancel", "kind": "tool", "tool": "cancel", "title": "승인 대기 작업 취소",
+                        "subtitle": "AI 호출 없이 바로", "status": "auto_ok", "detail": f"취소한 제안: {summary}"}
+            send_event("step_start", {**step_obj, "status": "running"})
+            send_event("step_done", step_obj)
+            session.history.append({"role": "user", "content": user_text})
+            session.history.append({"role": "assistant", "content": f"[사용자가 취소함] {reply_text}"})
+            result = {
+                "reply": reply_text, "trace": [{"tool": "cancel", "args": {}, "status": "auto_ok", "detail": summary}],
+                "steps": [step_obj], "summary_line": "승인 대기 작업 취소함",
+                "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
+                "used_model": "AI 호출 없음 · 바로 취소", "pending": None, "result_chips": [],
+                "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
+                "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
+            }
+            send_event("done", result)
+            return result
         if undo_by_command(session, user_text):
             label = session.undo_stack[-1]["label"] if session.undo_stack else "되돌릴 작업 없음"
             step_obj = {"id": "tool_undo", "kind": "tool", "tool": "undo", "title": f"되돌리기 · {label}",
