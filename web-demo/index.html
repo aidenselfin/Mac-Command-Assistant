@@ -737,6 +737,8 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
     transition: all 0.12s;
   }
+  .quick-pill { display: inline-flex; align-items: center; gap: 4px; }
+  .pill-ico { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .quick-pill:hover { background: #fff; transform: translateY(-1px); }
 
   .input-chip {
@@ -1180,10 +1182,10 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
 
   <div class="quick-guide" id="quickGuide">처음이세요? 아래 예시를 누르거나 직접 쳐 보세요</div>
   <div class="quick-prompts">
-    <button type="button" class="quick-pill" data-prompt="12월 회의록 핵심만 요약해줘">📄 12월 회의록 요약</button>
-    <button type="button" class="quick-pill" data-prompt="과제 파일 중에 제일 최신본이 뭐야?">🔎 과제 최신본 찾기</button>
-    <button type="button" class="quick-pill" data-prompt="다운로드 폴더 파일들 종류별로 폴더 만들어서 정리해줘">🗂 종류별로 정리</button>
-    <button type="button" class="quick-pill" data-prompt="중복되거나 오래돼서 안 쓰는 쓸데없는 파일들 삭제해줘">🗑 안 쓴 파일 삭제</button>
+    <button type="button" class="quick-pill" data-prompt="12월 회의록 핵심만 요약해줘"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>12월 회의록 요약</button>
+    <button type="button" class="quick-pill" data-prompt="과제 파일 중에 제일 최신본이 뭐야?"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>과제 최신본 찾기</button>
+    <button type="button" class="quick-pill" data-prompt="다운로드 폴더 파일들 종류별로 폴더 만들어서 정리해줘"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>종류별로 정리</button>
+    <button type="button" class="quick-pill" data-prompt="중복되거나 오래돼서 안 쓰는 쓸데없는 파일들 삭제해줘"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>안 쓴 파일 삭제</button>
   </div>
 
   <form class="input-chip" id="chatForm">
