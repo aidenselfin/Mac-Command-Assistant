@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""데모 직전 1분 점검: python3 web-demo/preflight.py [--qr http://IP:8790/] [--no-examples]
+
+확인하는 것
+1. 서비스·내부 서버(127.0.0.1:PORT) 응답
+2. 공개 주소(터널, data/public_url.txt) 응답과 첫 화면
+3. QR 주소(IP)가 지금 공개 주소로 넘기는지
+4. 예시 버튼 4개를 공개 주소로 실제로 보내 답·승인 칩이 오는지(명령 4번을 쓴다)
+5. 남은 하루 한도
+끝에 '모두 통과' 또는 실패 항목과 고치는 법을 한 줄씩 보여 준다.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DATA = HERE / "data"
+PORT = int(os.environ.get("PORT", "8790"))
+DEFAULT_QR = os.environ.get("DEMO_QR_URL", "http://188.245.215.42:8790/")
+
+# index.html 예시 버튼과 같은 문장(앞 두 개는 바로 답, 뒤 두 개는 승인 칩)
+EXAMPLES = [
+    ("12월 회의록 요약", False),
+    ("과제 최신본 찾기", False),
+    ("종류별로 정리", True),
+    ("안 쓴 파일 삭제", True),
+]
+
+FIXES = {
+    "service": "systemctl --user restart symbio-demo  (30초 뒤 이 점검을 다시 돌린다)",
+    "local": "systemctl --user restart symbio-demo",
+    "tunnel": "터널만 새로: pkill -f -- '--url http://127.0.0.1:8790'  (30초 뒤 다시 점검, QR은 IP라 그대로)",
+    "qr": "QR 주소가 서버 IP:8790인지, 방화벽(8790) 열림 확인",
+    "example": "data/server.log 끝부분 확인(AI 키·한도), 계속 실패하면 서비스 재시작",
+    "quota": "한도 늘리기: symbio-demo.service에 DEMO_LIMIT_GLOBAL 등 올리고 재시작",
+}
+
+results: list[tuple[bool, str, str]] = []  # (통과, 항목, 고치는 법 키)
+
+
+def ok(passed: bool, label: str, fix: str = "") -> bool:
+    results.append((passed, label, fix))
+    print(("  ✅ " if passed else "  ❌ ") + label, flush=True)
+    return passed
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):  # noqa: D401
+        return None
+
+
+def fetch(url: str, *, data: dict | None = None, sid: str = "", timeout: float = 15, follow: bool = True):
+    headers = {"User-Agent": "symbio-preflight"}
+    body = None
+    if data is not None:
+        body = json.dumps(data).encode()
+        headers["Content-Type"] = "application/json"
+    if sid:
+        headers["X-Session-Id"] = sid
+    req = urllib.request.Request(url, data=body, headers=headers)
+    opener = urllib.request.build_opener() if follow else urllib.request.build_opener(NoRedirect)
+    t0 = time.time()
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return r.status, dict(r.headers), r.read(), time.time() - t0
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read(), time.time() - t0
+    except Exception as e:  # 연결 실패·시간 초과
+        return 0, {}, str(e).encode(), time.time() - t0
+
+
+def server_limits() -> dict[str, int]:
+    """서버 코드의 기본값을 읽고, 실행 중인 서버 프로세스 환경변수가 있으면 그걸 쓴다."""
+    src = (HERE / "server.py").read_text(encoding="utf-8")
+    names = {"DEMO_LIMIT_GLOBAL": 0, "DEMO_LIMIT_LLM": 0, "DEMO_LIMIT_PER_SESSION": 0}
+    for k in names:
+        m = re.search(rf'"{k}",\s*"(\d+)"', src)
+        names[k] = int(m.group(1)) if m else 0
+    try:
+        pids = subprocess.run(["pgrep", "-f", f"server.py .*--port {PORT}"], capture_output=True, text=True).stdout.split()
+        for pid in pids:
+            env = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+            for item in env:
+                k, _, v = item.decode(errors="ignore").partition("=")
+                if k in names and v.isdigit():
+                    names[k] = int(v)
+    except Exception:
+        pass
+    return names
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--qr", default=DEFAULT_QR, help="포스터 QR이 가리키는 주소")
+    ap.add_argument("--no-examples", action="store_true", help="예시 명령을 보내지 않는다(한도 아끼기)")
+    args = ap.parse_args()
+    t_start = time.time()
+
+    print("1) 서버")
+    st = subprocess.run(["systemctl", "--user", "is-active", "symbio-demo"], capture_output=True, text=True).stdout.strip()
+    ok(st == "active", f"서비스 상태: {st or '알 수 없음'}", "service")
+    code, _, body, dt = fetch(f"http://127.0.0.1:{PORT}/api/health", timeout=5)
+    ok(code == 200, f"내부 서버 health {code} ({dt:.1f}초)", "local")
+
+    print("2) 공개 주소(터널)")
+    pub_file = DATA / "public_url.txt"
+    pub = pub_file.read_text(encoding="utf-8").strip() if pub_file.exists() else ""
+    if not ok(pub.startswith("https://"), f"공개 주소: {pub or '없음(터널 준비 중)'}", "tunnel"):
+        pub = ""
+    if pub:
+        code, _, body, dt = fetch(pub + "/api/health")
+        ok(code == 200, f"공개 주소 health {code} ({dt:.1f}초)", "tunnel")
+        code, _, body, dt = fetch(pub + "/")
+        page = body.decode("utf-8", "ignore")
+        ok(code == 200 and "quick-pill" in page, f"첫 화면 {code}, 예시 버튼 {page.count('class=\"quick-pill\"')}개 ({dt:.1f}초)", "tunnel")
+
+    print("3) QR 주소")
+    code, hdr, _, dt = fetch(args.qr, follow=False, timeout=8)
+    loc = (hdr.get("Location") or hdr.get("location") or "").rstrip("/")
+    if pub:
+        ok(code == 302 and loc == pub.rstrip("/"), f"{args.qr} → {code} {loc or '(넘김 없음)'}", "qr")
+    else:
+        # 터널이 없으면 IP 주소가 직접 화면을 준다(음성 입력만 안 됨)
+        ok(code == 200, f"{args.qr} → {code} (터널 없음: IP로 직접 화면)", "qr")
+
+    base = pub or args.qr.rstrip("/")
+    if args.no_examples:
+        print("4) 예시 명령: 건너뜀")
+    else:
+        print("4) 예시 명령 4개 (공개 주소로 실제 전송)")
+        html = fetch(base + "/")[2].decode("utf-8", "ignore")
+        prompts = dict((lbl, p) for p, lbl in re.findall(r'data-prompt="([^"]+)">.*?</svg>([^<]+)</button>', html))
+        sid = f"preflight-{int(time.time())}"
+        for label, needs_approval in EXAMPLES:
+            prompt = prompts.get(label)
+            if not prompt:
+                ok(False, f"{label}: 화면에서 예시 버튼을 못 찾음", "example")
+                continue
+            time.sleep(1.1)  # 세션 연타 방지(1초)에 걸리지 않게
+            code, _, body, dt = fetch(base + "/api/chat", data={"message": prompt}, sid=sid, timeout=40)
+            try:
+                res = json.loads(body)
+            except Exception:
+                res = {"error": body[:120].decode("utf-8", "ignore")}
+            reply = (res.get("reply") or "").replace("\n", " ")
+            pending = bool(res.get("pending"))
+            good = code == 200 and reply and not res.get("error") and (pending == needs_approval)
+            extra = " +승인 칩" if pending else ""
+            short = reply[:38] + ("…" if len(reply) > 38 else "")
+            ok(bool(good), f"{label}: {code} {dt:.1f}초{extra} · {short or res.get('error')}", "example")
+            if pending:  # 다음 예시가 같은 가상 폴더에서 돌게 승인 대기를 지운다
+                fetch(base + "/api/reset", data={}, sid=sid)
+
+    print("5) 남은 하루 한도")
+    lim = server_limits()
+    try:
+        b = json.loads((DATA / "usage.json").read_text(encoding="utf-8"))["usage"]
+    except Exception:
+        b = {"cmds": 0, "llm": 0, "day": "?"}
+    left_cmd = lim["DEMO_LIMIT_GLOBAL"] - b.get("cmds", 0)
+    left_llm = lim["DEMO_LIMIT_LLM"] - b.get("llm", 0)
+    ok(left_cmd >= 200 and left_llm >= 400,
+       f"명령 {b.get('cmds', 0)}/{lim['DEMO_LIMIT_GLOBAL']} (남음 {left_cmd}) · AI 호출 {b.get('llm', 0)}/{lim['DEMO_LIMIT_LLM']} (남음 {left_llm}) · 1인 {lim['DEMO_LIMIT_PER_SESSION']}번",
+       "quota")
+
+    fails = [r for r in results if not r[0]]
+    print(f"\n점검 {time.time() - t_start:.0f}초 · ", end="")
+    if not fails:
+        print(f"모두 통과 ({len(results)}개). QR로 들어가면 {pub or args.qr} 화면이 뜹니다.")
+        return 0
+    print(f"실패 {len(fails)}개")
+    for key in dict.fromkeys(f[2] for f in fails if f[2]):
+        print(f"  → {FIXES[key]}")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

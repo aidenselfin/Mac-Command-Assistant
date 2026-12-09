@@ -25,3 +25,6 @@ python3 web-demo/server.py --provider groq|qwen|auto --max-concurrent 3
 상시 실행은 systemd 사용자 서비스로 한다(에이전트 세션이 끝나도 꺼지지 않고, 재부팅해도 다시 뜬다).
 `cp symbio-demo.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now symbio-demo`
 터널 주소는 실제로 답할 때만 `data/public_url.txt`에 적고, 3분 연속 답이 없으면 터널만 다시 띄운다.
+
+## 데모 직전 1분 점검
+`python3 web-demo/preflight.py` — 서비스·공개 주소·QR 주소(IP→터널 넘김)·예시 버튼 4개 실제 답·남은 하루 한도를 한 번에 확인한다(약 10초, 명령 4번 사용). 실패하면 고치는 명령을 끝에 보여 준다. `--no-examples`는 명령을 보내지 않고, `--qr <주소>`로 QR 주소를 바꾼다.
