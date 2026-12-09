@@ -1016,7 +1016,7 @@ MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_f
 # 오늘·이번 주(월~일)·지난주·이번 달을 한국 시간으로 계산해 지침에 붙인다.
 # 늘 붙이면 '아메리카노 한 잔에 얼마야?'가 영수증을 안 읽고 일반 가격을 답했다(8/8). 기간 말이 있을 때만 붙인다.
 PERIOD_RE = r"(이번|지난|저번|다음)\s*(주|달)|이번\s*월|지난\s*월|오늘|어제|그저께|this\s+(week|month)|last\s+(week|month)|today|yesterday"
-def _date_context(fs: dict[str, dict[str, Any]] | None = None) -> str:
+def _date_context(fs: dict[str, dict[str, Any]] | None = None, user_text: str = "") -> str:
     from datetime import timedelta, timezone
     today = datetime.now(timezone(timedelta(hours=9))).date()
     wd = "월화수목금토일"
@@ -1039,7 +1039,13 @@ def _date_context(fs: dict[str, dict[str, Any]] | None = None) -> str:
     for label, a, b in ranges:
         names = sorted(n for n, d in files if a.isoformat() <= d <= b.isoformat())
         parts.append(f"{label} {len(names)}개" + (f"({', '.join(names)})" if names else ""))
-    return text + "\n[기간별 파일(수정일 기준, 이 목록을 그대로 쓴다)] " + " / ".join(parts)
+    # 예시 파일은 12-02에 멈춰 '오늘 받은 파일'이 늘 '없습니다' 한 줄로 끝났다(실측 8/8). 관객이 막히지 않게 최근 파일을 이어 알린다.
+    # 지출·삭제 질문에 붙이면 '오늘 지출'에 12-01 영수증 합계를 오늘 것처럼 답했다(2/3). 파일 보기 질문에만 붙인다.
+    recent = sorted(files, key=lambda x: x[1], reverse=True)[:3]
+    ask_files = not re.search(r"지출|영수증|얼마|썼|돈|비용|지워|지우|삭제|정리|옮|spen[dt]|cost|receipt|delete", user_text, re.I)
+    tail = ("\n[그 기간에 파일이 0개일 때] '없습니다' 한 줄로 끝내지 말고, 없다고 말한 뒤 가장 최근 파일을 이어서 알린다: "
+            + ", ".join(f"{n}({d})" for n, d in recent) + ".") if recent and ask_files else ""
+    return text + "\n[기간별 파일(수정일 기준, 이 목록을 그대로 쓴다)] " + " / ".join(parts) + tail
 
 
 def _post_chat(base: str, key: str, model: str, messages: list[dict[str, Any]], timeout: float, extra: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1757,7 +1763,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
         session.last_changed_paths = []
         system_content = f"{SYSTEM_PROMPT}\n\n[현재 /Downloads 파일 목록]\n{session.format_fs_summary()}"
         if re.search(PERIOD_RE, user_text, re.I):
-            system_content += "\n\n" + _date_context(session.fs)
+            system_content += "\n\n" + _date_context(session.fs, user_text)
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
         for h in session.history[-6:]:
             messages.append({"role": h["role"], "content": h["content"]})
