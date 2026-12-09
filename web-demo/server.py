@@ -1301,6 +1301,28 @@ def idle_approve_by_command(session: "DemoSession", user_text: str) -> bool:
     return "?" not in last[-80:]
 
 
+# 승인 실행 직후 '취소'·'아니'만 치면 AI가 '삭제가 취소되어 복원되었습니다'(실제론 그대로)·'아직 실행되지 않았으니'라고 거짓 답했다(실측).
+# 바로 앞이 승인 실행이면 '취소'류는 코드가 바로 되돌리고('취소해'와 같게), '아니'·'잠깐'·'잘못 눌렀어'류는 이미 실행됐다며 되돌리는 법을 안내한다.
+AFTER_COMMIT_UNDO_RE = re.compile(r"(헐|앗|아|어|음|헉)*(취소(할래|요|해요|해주세요|좀)?|cancel|undo)(요)?")
+AFTER_COMMIT_HINT_RE = re.compile(
+    r"(헐|앗|아|어|음|헉|으악|엥|어라)*(아니(요|야|오|었어|잖아)?|아뇨|노|잠깐(만)?(요)?|기다려(줘|요)?|멈춰(줘|요)?|그만(해)?(요)?"
+    r"|잘못(눌렀|했|됐|누른거)(어|다|네|어요|네요|음)?|실수(야|했어|였어|에요)?|헐|앗|헉|으악|no|nope|stop|wait|oops)(요)?")
+
+
+def after_commit_reaction(session: "DemoSession", user_text: str) -> str | None:
+    t = re.sub(r"[\s.,!?~…·'\"ㅠㅜ]+", "", user_text.strip().lower())
+    if session.pending is not None or not session.undo_stack or not (0 < len(t) <= 12):
+        return None
+    last = next((h["content"] for h in reversed(session.history) if h["role"] == "assistant"), "")
+    if not (last.startswith("[사용자가 승인함]") or last.startswith("방금 승인한 작업(")):
+        return None
+    if AFTER_COMMIT_UNDO_RE.fullmatch(t):
+        return "undo"
+    if AFTER_COMMIT_HINT_RE.fullmatch(t):
+        return "hint"
+    return None
+
+
 # 직전 답의 '- 이름 (크기)' 목록에서 파일 경로를 뽑는다. '회의록_12월 (1).txt (294B)'처럼 이름에 괄호가 있어도 크기 괄호까지 본다.
 LIST_LINE_RE = re.compile(r"^\s*[-•]\s*(.+?)\s*\(\s*\d[\d.,]*\s*(?:B|KB|MB|GB)\b", re.M)
 
@@ -1588,7 +1610,26 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
             }
             send_event("done", result)
             return result
-        if undo_by_command(session, user_text):
+        reaction = after_commit_reaction(session, user_text)
+        if reaction == "hint":
+            label = str(session.undo_stack[-1]["label"])
+            reply_text = f"방금 승인한 작업('{label}')은 이미 실행됐어요. 되돌리려면 [실행 취소]를 누르거나 '취소'라고 치면 바로 원래대로 돌려놓아요."
+            step_obj = {"id": "tool_after_commit", "kind": "tool", "tool": "approval_hint", "title": "이미 실행됨 · 되돌리기 안내",
+                        "subtitle": "AI 호출 없이 바로", "status": "auto_ok", "detail": f"입력: {user_text}"}
+            send_event("step_start", {**step_obj, "status": "running"})
+            send_event("step_done", step_obj)
+            session.history.append({"role": "user", "content": user_text})
+            session.history.append({"role": "assistant", "content": reply_text})
+            result = {
+                "reply": reply_text, "trace": [{"tool": "approval_hint", "args": {}, "status": "auto_ok", "detail": "이미 실행됨"}],
+                "steps": [step_obj], "summary_line": "이미 실행됨 · 되돌리기 안내",
+                "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
+                "used_model": "AI 호출 없음 · 바로 안내", "pending": None, "result_chips": [],
+                "files": session.snapshot_tree(), "can_undo": True, "undo_label": label,
+            }
+            send_event("done", result)
+            return result
+        if reaction == "undo" or undo_by_command(session, user_text):
             label = session.undo_stack[-1]["label"] if session.undo_stack else "되돌릴 작업 없음"
             step_obj = {"id": "tool_undo", "kind": "tool", "tool": "undo", "title": f"되돌리기 · {label}",
                         "subtitle": "AI 호출 없이 바로 실행", "status": "auto_ok", "detail": f"입력: {user_text}"}
