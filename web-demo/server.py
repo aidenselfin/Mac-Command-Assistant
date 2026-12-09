@@ -1320,7 +1320,13 @@ def deictic_content_targets(session: "DemoSession", user_text: str) -> list[str]
 # 이름·확장자에 맞는 파일을 코드가 모두 미리 읽어 붙인다(직전 목록 지시어와 같은 길).
 BULK_QUANT_RE = re.compile(r"(전부|모두|다\s|다$|다(?=요약|합쳐|합치|비교|더해)|[가-힣A-Za-z]들|씩|각각|둘|셋|두\s*개|세\s*개|여러)")
 BULK_VERB_RE = re.compile(r"(요약|합쳐|합치|합계|비교|차이|얼마|총액|더해|핵심)")  # 정리는 폴더 정리(승인)라 뺀다
+# '영수증 보여 줘'는 AI가 2개 중 점심 하나만 열어 보여 줬다(실측 1/1). 이름 말로 원문을 보여 달라면 같은 이름 원본을 모두 붙인다('txt 파일 보여줘' 같은 목록 요청은 제외).
+BULK_SHOW_RE = re.compile(r"(보여|열어|읽어)")
 BULK_SKIP_RE = re.compile(r"(지워|삭제|옮겨|이동|폴더로|폴더에|보관|버려|치워|그거|그것|이거|이것|걔네|위에)")
+
+
+# '텍스트 파일 다 요약해 줘'는 확장자 말이 없어 6개만 읽고 '읽은 파일입니다'로 끝났다(실측 1/1). 휴대폰 받아쓰기는 txt를 '티엑스티'로 적기도 한다.
+EXT_ALIASES = {"텍스트": "txt", "티엑스티": "txt", "피디에프": "pdf", "디엠지": "dmg"}
 
 
 def _bulk_spaced(t: str) -> str:
@@ -1333,7 +1339,8 @@ def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     t = user_text.strip()
     quant = bool(BULK_QUANT_RE.search(t)) or bool(re.search(r"\b(all|every|both|each)\b", t, re.I))
     if (session.pending is not None or len(t) > 40
-            or not (BULK_VERB_RE.search(t) or EN_CONTENT_VERB_RE.search(t)) or BULK_SKIP_RE.search(t)
+            or not (BULK_VERB_RE.search(t) or EN_CONTENT_VERB_RE.search(t) or BULK_SHOW_RE.search(t)) or BULK_SKIP_RE.search(t)
+            or (BULK_SHOW_RE.search(t) and not BULK_VERB_RE.search(t) and re.search(SHOW_LIST_RE, t))
             or ("정리" in t and not re.search(r"(요약|핵심|내용)", t))):  # 'dmg 전부 정리해줘'는 폴더 정리(승인)
         return []
     names = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
@@ -1342,7 +1349,7 @@ def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     name_tokens = {tok for n in names for tok in re.findall(r"[가-힣]{3,}", n)}
     for w in re.findall(r"[가-힣A-Za-z0-9_]+", _bulk_spaced(t)):
         w = re.sub(r"(을|를|은|는|이|가|도|들|다|파일|파일들)$", "", w) if len(w) > 2 else w
-        lw = w.lower().lstrip(".")
+        lw = EXT_ALIASES.get(w, w.lower().lstrip("."))
         if lw in EN_STOPWORDS:  # 'all'은 'ZoomInstaller'에 들어 있어 이름 조건으로 쓰면 안 된다
             continue
         if lw in exts:
@@ -1837,6 +1844,14 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
 
             if pending_created:
                 reply_text = f"실행 전에 확인이 필요합니다: {pending_created['summary']}"
+                # '12월 회의록 요약해 줘 그리고 지워 줘'처럼 두 동작이면 AI가 같은 답에 쓴 요약이 승인 문구에 덮여 사라졌다(실측 1/1).
+                said = clean_reply(msg.get("content") or "").strip()
+                if re.search(r"(요약|핵심|내용|합계|얼마|비교|차이)", user_text):
+                    if said and "확인이 필요" not in said:
+                        reply_text = f"{said}\n\n{reply_text}"
+                    elif read_docs:  # AI가 요약 없이 바로 삭제를 부르면(실측 2/2) 지우기 전에 읽은 원문이라도 보여 준다
+                        shown = [f"{posixpath.basename(p)} 내용입니다.\n\n{b.strip()[:400]}" for p, b in list(read_docs.items())[:2]]
+                        reply_text = "\n\n".join(shown + [reply_text])
                 break
 
         # '열어줘·보여줘'는 AI가 원문을 옮겨 적다 글자를 바꾸는 일이 있어(예: 59/60→59/중단, 13,500→13, 500) 코드가 원문을 그대로 보여 준다.
