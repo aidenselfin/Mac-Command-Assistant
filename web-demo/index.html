@@ -158,6 +158,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    white-space: nowrap;
     height: 22px;
     padding: 0 8px;
     border: 1px solid transparent;
@@ -199,6 +200,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     font-weight: 500;
     color: rgba(255, 255, 255, 0.94);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   /* Menu Bar Dropdown */
@@ -1331,7 +1333,8 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     const now = new Date();
     const datePart = now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
     const timePart = now.toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
-    menuClock.textContent = `${datePart} ${timePart}`;
+    // 좁은 휴대폰에선 날짜가 시계를 여러 줄로 깨뜨려 시각만 보인다
+    menuClock.textContent = window.innerWidth < 480 ? timePart : `${datePart} ${timePart}`;
   }
   updateClock();
   setInterval(updateClock, 15000);
