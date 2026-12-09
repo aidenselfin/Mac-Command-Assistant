@@ -982,7 +982,7 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
     .viz-body { grid-template-columns: 1fr; }
     .preview-pane { display: none; }
     .menubar-item, .menubar-sys { display: none; }
-    .br-filebox { bottom: 72px; }
+    .br-filebox { bottom: 72px; left: var(--chip-m); right: auto; }
   }
 </style>
 </head>
@@ -1470,6 +1470,19 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
   }
 
   // ===== Bottom-Right Native FileBox Stack =====
+  // 휴대폰처럼 좁은 화면에서는 왼쪽 아래 칩 묶음과 겹쳐 예시 버튼을 가리므로 그 위로 올린다.
+  const blStack = document.querySelector(".bl-stack");
+  function placeFileBox() {
+    if (window.innerWidth <= 860 && blStack) {
+      fileBox.style.bottom = `${blStack.offsetHeight + 16 + 8}px`;
+    } else {
+      fileBox.style.bottom = "";
+    }
+  }
+  if (blStack && "ResizeObserver" in window) new ResizeObserver(placeFileBox).observe(blStack);
+  window.addEventListener("resize", placeFileBox);
+  placeFileBox();
+
   function renderFileBox(title, chips) {
     fileBoxItems = (chips || []).slice(0, 5);
     fileBoxTitle.textContent = title;
