@@ -2063,8 +2063,22 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
             if in_period is not None and any(path in in_period for path, _ in shown):
                 shown = [(path, body) for path, body in shown if path in in_period]
                 touched_files = [p for p in touched_files if p in in_period or p not in read_docs]  # 결과 칩도 같은 파일만
+                # AI가 기간 파일 5개 중 4개만 읽고 끝내기도 한다(실측 회의록_12월.txt 누락). 빠진 파일은 코드가 원문을 채운다.
+                have = {path for path, _ in shown}
+                for path in sorted(in_period - have):
+                    meta = session.fs.get(path) or {}
+                    if isinstance(meta.get("content"), str):
+                        shown.append((path, meta["content"]))
+                        touched_files.append(path)
+            # 5개 이상이면 앞 4개만 보인다. '지난주 파일 내용 보여줘'에서 원본 회의록_12월.txt가 빠지고 사본만 보였다(실측).
+            # 원본을 사본 '(1)'보다 먼저 두고, 못 보인 파일 이름을 끝에 알린다.
+            if len(shown) > 4:
+                shown.sort(key=lambda item: bool(re.search(r" \(\d+\)\.[^.]+$", posixpath.basename(item[0]))))
+            rest = [posixpath.basename(path) for path, _ in shown[4:]]
             shown = shown[:4]
             parts = [f"{posixpath.basename(path)} 내용입니다.\n\n{body.strip()}" for path, body in shown]
+            if rest:
+                parts.append(f"(모두 {len(shown) + len(rest)}개 중 4개만 보여 드렸어요. 나머지: {', '.join(rest)} — 이름을 말하면 보여 드려요.)")
             reply_text = "\n\n".join(parts)
         if not session.pending and not blocked_any and searches:
             reply_text = content_find_reply(session, user_text, searches, reply_text or "") or reply_text
