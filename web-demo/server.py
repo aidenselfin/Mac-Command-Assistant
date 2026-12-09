@@ -1318,9 +1318,15 @@ def deictic_content_targets(session: "DemoSession", user_text: str) -> list[str]
 # 지시어 없이 바로 'txt 파일 전부 요약해줘'·'회의록 다 요약해줘'라고 하면 AI가 10개 중 6개만 읽다 라운드가 끝나
 # '읽은 파일입니다'만 남겼다(실측 2/2). 여럿을 가리키는 말(전부·다·모두·들·씩·둘)과 내용 다루기 말이 같이 있으면
 # 이름·확장자에 맞는 파일을 코드가 모두 미리 읽어 붙인다(직전 목록 지시어와 같은 길).
-BULK_QUANT_RE = re.compile(r"(전부|모두|다\s|다$|[가-힣A-Za-z]들|씩|각각|둘|셋|두\s*개|세\s*개|여러)")
+BULK_QUANT_RE = re.compile(r"(전부|모두|다\s|다$|다(?=요약|합쳐|합치|비교|더해)|[가-힣A-Za-z]들|씩|각각|둘|셋|두\s*개|세\s*개|여러)")
 BULK_VERB_RE = re.compile(r"(요약|합쳐|합치|합계|비교|차이|얼마|총액|더해|핵심)")  # 정리는 폴더 정리(승인)라 뺀다
 BULK_SKIP_RE = re.compile(r"(지워|삭제|옮겨|이동|폴더로|폴더에|보관|버려|치워|그거|그것|이거|이것|걔네|위에)")
+
+
+def _bulk_spaced(t: str) -> str:
+    """'txt파일전부요약해줘'처럼 띄어쓰기 없이 치면 한 덩어리 말이 돼 이름·확장자 조건을 못 찾았다(실측 1/1). 글자 종류 경계와 기능 말 앞뒤를 띄운다."""
+    t = re.sub(r"(?<=[A-Za-z0-9])(?=[가-힣])|(?<=[가-힣])(?=[A-Za-z])", " ", t)
+    return re.sub(r"(파일|전부|모두|각각|요약|합쳐|합치|합계|비교|차이|핵심|얼마|총액|내용)", r" \1 ", t)
 
 
 def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
@@ -1333,8 +1339,9 @@ def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     names = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
     exts = {posixpath.splitext(n)[1][1:].lower() for n in names}
     conds: list[Any] = []
-    for w in re.findall(r"[가-힣A-Za-z0-9_]+", t):
-        w = re.sub(r"(을|를|은|는|이|가|도|들|파일|파일들)$", "", w) if len(w) > 2 else w
+    name_tokens = {tok for n in names for tok in re.findall(r"[가-힣]{3,}", n)}
+    for w in re.findall(r"[가-힣A-Za-z0-9_]+", _bulk_spaced(t)):
+        w = re.sub(r"(을|를|은|는|이|가|도|들|다|파일|파일들)$", "", w) if len(w) > 2 else w
         lw = w.lower().lstrip(".")
         if lw in EN_STOPWORDS:  # 'all'은 'ZoomInstaller'에 들어 있어 이름 조건으로 쓰면 안 된다
             continue
@@ -1342,6 +1349,11 @@ def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
             conds.append(lambda n, e=lw: n.lower().endswith("." + e))
         elif len(w) >= 2 and any(w.lower() in n.lower() for n in names):
             conds.append(lambda n, k=w.lower(): k in n.lower())
+        elif re.fullmatch(r"[가-힣]{3,}", w):
+            # '회으록 요약해줘'처럼 한 글자 오타면 AI가 3개 중 하나만 읽었다(실측 1/1). 같은 길이·한 글자만 다른 이름 말로 본다.
+            near = [k for k in name_tokens if len(k) == len(w) and sum(a != b for a, b in zip(k, w)) == 1]
+            if len(near) == 1:
+                conds.append(lambda n, k=near[0]: k in n)
     if not conds:
         return []
     hits = sorted(p for n, p in names.items() if all(c(n) for c in conds))
