@@ -742,6 +742,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     font-weight: 600;
     cursor: pointer;
   }
+  .btn-undo-inline:disabled { opacity: .55; cursor: default; background: transparent; color: var(--ink); border-color: var(--border-strong); }
 
   .quick-guide {
     align-self: flex-start;
@@ -1482,6 +1483,15 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     undoBtn.disabled = !canUndo;
     undoBtn.classList.toggle("undo-ready", !!canUndo);
     undoBtn.title = canUndo ? `되돌리기: ${label || "마지막 작업"}` : "되돌릴 작업이 없습니다";
+    // 결과 칸 안 '실행 취소'는 그 작업이 아직 맨 위에 있을 때만 누를 수 있다(되돌린 뒤 눌러 엉뚱한 작업을 되돌리지 않게).
+    document.querySelectorAll(".btn-undo-inline:not(:disabled)").forEach(b => {
+      if (!canUndo || b.dataset.label !== String(label || "")) disableInlineUndo(b);
+    });
+  }
+
+  function disableInlineUndo(b) {
+    b.disabled = true;
+    b.textContent = "되돌리기 끝";
   }
 
   function addHistory(question, answer) {
@@ -1734,7 +1744,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
           renderFiles(res.files);
           updateUndoState(res.can_undo, res.undo_label);
           const msg = res.message || res.error || "완료되었습니다.";
-          showHudResultMessage(msg, decision === "approve" && res.can_undo);
+          showHudResultMessage(msg, decision === "approve" && res.can_undo, false, res.undo_label);
           if (res.result_chips && res.result_chips.length) {
             renderFileBox("방금 다룬 파일 칩", res.result_chips);
           }
@@ -1754,7 +1764,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       });
     }
 
-    function showHudResultMessage(text, showUndo = false, isBlocked = false) {
+    function showHudResultMessage(text, showUndo = false, isBlocked = false, undoLabel = "") {
       const replyEl = document.createElement("div");
       replyEl.className = "hud-reply" + (isBlocked ? " blocked" : "");
       replyEl.textContent = text;
@@ -1765,8 +1775,10 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
         uBtn.type = "button";
         uBtn.className = "btn-undo-inline";
         uBtn.textContent = "실행 취소 (방금 작업 되돌리기)";
+        uBtn.dataset.label = String(undoLabel || "");
+        document.querySelectorAll(".btn-undo-inline:not(:disabled)").forEach(disableInlineUndo);
         uBtn.addEventListener("click", async () => {
-          uBtn.disabled = true;
+          disableInlineUndo(uBtn);
           await doUndo();
         });
         hudBody.appendChild(uBtn);
@@ -1910,8 +1922,9 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     try {
       const res = await api("/api/undo", "POST", {});
       renderFiles(res.files);
+      document.querySelectorAll(".btn-undo-inline:not(:disabled)").forEach(disableInlineUndo);
       updateUndoState(res.can_undo, res.undo_label);
-      const msg = res.message || "이전 상태로 돌려놓았습니다.";
+      const msg = res.message || res.error || "이전 상태로 돌려놓았습니다.";
       if (hudCard.classList.contains("open")) {
         const replyEl = document.createElement("div");
         replyEl.className = "hud-reply";
