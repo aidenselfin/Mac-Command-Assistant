@@ -1113,6 +1113,26 @@ def _norm_cmd(text: str) -> str:
     return re.sub(r"[\s.,!?~·]+", "", text)
 
 
+# 비상 녹화 답에 닿는 흔한 변형. 의도가 정확히 하나로만 읽힐 때만 쓰고, 애매하면 None(기존 오류 문구).
+_REPLAY_INTENTS: list[tuple[str, list[str], list[str]]] = [
+    # (녹화 원문, 모두 있어야 하는 단어 묶음(각 묶음에서 하나 이상), 있으면 안 되는 단어)
+    ("12월 회의록 핵심만 요약해줘", ["회의록", "요약|핵심|정리해서알려|내용|뭐라고"], ["11월", "1월", "10월", "삭제", "지워"]),
+    ("과제 파일 중에 제일 최신본이 뭐야?", ["과제", "최신|최근|마지막|최종|제일새"], ["삭제", "지워", "지우", "정리", "요약"]),
+    ("다운로드 폴더 파일들 종류별로 폴더 만들어서 정리해줘", ["정리|분류|나눠", "종류|폴더|유형|확장자|분류"], ["삭제", "지워", "지우", "회의록", "요약", "과제"]),
+    ("중복되거나 오래돼서 안 쓰는 쓸데없는 파일들 삭제해줘", ["삭제|지워|지우|치워", "중복|오래|안쓰|쓸데없|필요없|불필요|정리안된|쓰레기"], ["회의록", "과제", "요약"]),
+]
+_REPLAY_NEGATION = re.compile(r"말고|하지마|하지말|안해도|취소|되돌|복구|왜|어떻게|뭐할수|할수있")
+
+
+def _replay_intent(text: str) -> str | None:
+    t = _norm_cmd(text)
+    if len(t) > 40 or _REPLAY_NEGATION.search(t):
+        return None
+    hits = [cmd for cmd, need, ban in _REPLAY_INTENTS
+            if all(re.search(g, t) for g in need) and not any(b in t for b in ban)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def replay_for(session: "DemoSession", user_text: str) -> list[dict[str, Any]] | None:
     """AI가 전부 안 될 때 예시 명령이면 미리 녹화한 AI 응답(replay.json)을 돌려준다.
 
@@ -1125,7 +1145,7 @@ def replay_for(session: "DemoSession", user_text: str) -> list[dict[str, Any]] |
             _REPLAY = {_norm_cmd(k): v for k, v in raw.items()}
         except Exception:
             _REPLAY = {}
-    script = _REPLAY.get(_norm_cmd(user_text))
+    script = _REPLAY.get(_norm_cmd(user_text)) or _REPLAY.get(_norm_cmd(_replay_intent(user_text) or "\0"))
     if not script or session.pending or set(session.fs) != set(initial_fs()):
         return None
     return script
