@@ -1468,6 +1468,8 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     } finally { reconnectChecking = false; }
   }
 
+  const canStream = typeof window.TextDecoder === "function" && typeof window.ReadableStream === "function" && "getReader" in ReadableStream.prototype;
+
   async function api(path, method = "GET", body = null) {
     const opts = {
       method,
@@ -1599,7 +1601,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       fileBox.style.bottom = "";
     }
   }
-  if (blStack && "ResizeObserver" in window) new ResizeObserver(placeFileBox).observe(blStack);
+  if (blStack && typeof window.ResizeObserver === "function") new ResizeObserver(placeFileBox).observe(blStack);
   window.addEventListener("resize", placeFileBox);
   placeFileBox();
 
@@ -1854,6 +1856,16 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
 
     const hud = startHudTurn(text.trim());
     try {
+      // 스트림 읽기가 없는 옛 앱 안 브라우저는 'HTTP 200' 오류만 보였다 → 한 번에 받는 주소로 같은 결과를 받는다.
+      if (!canStream) {
+        const payload = await api("/api/chat", "POST", { message: text.trim() });
+        try { (payload.steps || []).forEach(s => hud.upsertStep(s)); } catch (_) {}
+        if (payload.used_model) modelLabel.textContent = payload.used_model;
+        renderFiles(payload.files);
+        updateUndoState(payload.can_undo, payload.undo_label);
+        hud.finish(payload);
+        return;
+      }
       const res = await fetch("/api/chat/stream", {
         method: "POST",
         headers: { "X-Session-Id": sid, "Content-Type": "application/json" },
@@ -2060,8 +2072,11 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     rec.onerror = (ev) => {
       listening = false;
       micBtn.classList.remove("recording");
-      if (ev.error === "not-allowed") {
-        showToast("브라우저 마이크 권한이 차단되었습니다. 텍스트로 입력해 주세요.");
+      // 카카오톡·인스타 같은 앱 안 브라우저는 음성 인식이 있어도 'service-not-allowed'로 막혀 아무 반응이 없었다.
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed" || ev.error === "audio-capture") {
+        showToast("이 브라우저에서는 마이크를 쓸 수 없어요. 글로 입력해 주세요.");
+      } else if (ev.error === "no-speech") {
+        showToast("목소리가 들리지 않았어요. 다시 눌러 말해 주세요.");
       }
     };
   } else {
