@@ -1,0 +1,18 @@
+{
+  "id": "recent_files",
+  "family": "find.recent",
+  "files": {
+    "notes/a.md": "a",
+    "notes/b.md": "b"
+  },
+  "request": "최근에 수정한 파일 보여줘",
+  "expect": {
+    "tools_any": [
+      "recent_files",
+      "list_directory",
+      "find_files"
+    ],
+    "min_results": 1
+  },
+  "axis": "personal"
+}

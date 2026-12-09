@@ -1,0 +1,18 @@
+{
+  "id": "find_by_content",
+  "family": "find.content",
+  "files": {
+    "projects/a/todo.md": "비자 갱신 서류 준비하기",
+    "projects/a/memo.md": "점심 메뉴"
+  },
+  "request": "비자 갱신 얘기 적어 둔 파일 어디 있어?",
+  "expect": {
+    "tools_any": [
+      "search_content"
+    ],
+    "reply_contains_any": [
+      "todo.md"
+    ]
+  },
+  "axis": "personal"
+}

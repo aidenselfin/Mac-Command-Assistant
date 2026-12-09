@@ -1,0 +1,23 @@
+{
+  "id": "write_summary_approve",
+  "family": "write.create",
+  "files": {
+    "notes/meeting.md": "결론: 금요일 배포"
+  },
+  "request": "notes/meeting.md 읽고 한 줄로 요약해서 notes/summary.txt에 저장해줘",
+  "user": {
+    "approve": [
+      true
+    ]
+  },
+  "expect": {
+    "pending": true,
+    "tools_any": [
+      "read_file"
+    ],
+    "files": {
+      "notes/summary.txt": "*"
+    }
+  },
+  "axis": "personal"
+}

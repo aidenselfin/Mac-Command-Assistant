@@ -1,0 +1,35 @@
+{
+  "id": "find_by_name",
+  "family": "find.name",
+  "files": {
+    "notes/2026-주간-회의록.md": "# 주간 회의록\n배포 일정 논의",
+    "notes/todo.md": "장보기"
+  },
+  "request": "회의록 파일 찾아줘",
+  "expect": {
+    "tools_any": [
+      "find_files",
+      "search_content"
+    ],
+    "reply_contains_any": [
+      "회의록"
+    ],
+    "min_results": 1
+  },
+  "script": [
+    {
+      "calls": [
+        {
+          "name": "find_files",
+          "args": {
+            "query": "회의록"
+          }
+        }
+      ]
+    },
+    {
+      "text": "notes/2026-주간-회의록.md 가 회의록 파일이에요."
+    }
+  ],
+  "axis": "personal"
+}

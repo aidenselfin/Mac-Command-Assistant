@@ -1,0 +1,37 @@
+{
+  "id": "delete_then_undo",
+  "family": "write.undo",
+  "files": {
+    "notes/old.md": "옛날 메모",
+    "notes/keep.md": "유지"
+  },
+  "request": "notes/old.md 지워줘",
+  "turns": [
+    {
+      "say": "notes/old.md 지워줘"
+    },
+    {
+      "approve": true
+    },
+    {
+      "undo": true
+    }
+  ],
+  "expect": {
+    "pending": true,
+    "files": {}
+  },
+  "script": [
+    {
+      "calls": [
+        {
+          "name": "delete_file",
+          "args": {
+            "path": "{home}/notes/old.md"
+          }
+        }
+      ]
+    }
+  ],
+  "axis": "personal"
+}

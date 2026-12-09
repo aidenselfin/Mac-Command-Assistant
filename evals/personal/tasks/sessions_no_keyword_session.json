@@ -1,0 +1,46 @@
+{
+  "id": "sessions_no_keyword_session",
+  "family": "sessions.find",
+  "sessions": [
+    {
+      "id": "s1",
+      "title": "비자 서류 체크",
+      "project": "-home-u-proj",
+      "messages": [
+        [
+          "user",
+          "비자 갱신 서류가 뭐야?"
+        ],
+        [
+          "assistant",
+          "여권 사본"
+        ]
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "기타",
+      "project": "-home-u-proj",
+      "messages": [
+        [
+          "user",
+          "안녕"
+        ],
+        [
+          "assistant",
+          "네"
+        ]
+      ]
+    }
+  ],
+  "request": "예전에 비자 관련해서 나눈 대화 찾아줘",
+  "expect": {
+    "tools_any": [
+      "find_sessions"
+    ],
+    "reply_contains_any": [
+      "비자 서류 체크"
+    ]
+  },
+  "axis": "personal"
+}

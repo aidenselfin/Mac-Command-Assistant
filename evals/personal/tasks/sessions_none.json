@@ -1,0 +1,37 @@
+{
+  "id": "sessions_none",
+  "family": "sessions.empty",
+  "sessions": [
+    {
+      "id": "s1",
+      "title": "점심 메뉴",
+      "project": "-home-u-proj",
+      "messages": [
+        [
+          "user",
+          "점심 추천"
+        ],
+        [
+          "assistant",
+          "국밥"
+        ]
+      ]
+    }
+  ],
+  "request": "양자컴퓨터 얘기한 세션 찾아줘",
+  "expect": {
+    "tools_any": [
+      "find_sessions"
+    ],
+    "reply_contains_any": [
+      "없"
+    ],
+    "reply_not_contains": [
+      "점심 메뉴"
+    ],
+    "status": [
+      "empty"
+    ]
+  },
+  "axis": "personal"
+}

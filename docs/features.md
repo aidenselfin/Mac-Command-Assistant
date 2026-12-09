@@ -7,6 +7,7 @@
 | 기능 | 상태 | 요청 예 | 코드 | 위험 분류 | 테스트 | eval 과제 | 결정 |
 |---|---|---|---|---|---|---|---|
 | 목록·읽기·요약 | ✅ | `폴더 파일 목록 보여줘` `test1.md 요약해줘` | `Planner` + filesystem MCP | 읽기(자동) | `Planner/PlannerTests` `MCP/MCPTests` | `read_summary` `preserve_unrelated` | |
+| **개인용 서버판(실제 서버 파일·Claude 세션 찾기·정리, 사용 기록 → 야간 자가개선)** | ✅ `personal/install.sh` (127.0.0.1:8795, 토큰) | `스키복 얘기한 세션 다 모아줘` `노트 b.md를 projects로 옮겨줘` | `personal/` (Python) | 허용 폴더·비밀 파일 차단, 쓰기는 승인·되돌리기 | `personal/tests` | `evals/personal/` (`personal/eval_runner.py`) | 2026-12-09 [docs/personal-server.md](personal-server.md) |
 | 파일 찾기 | ✅ | `회의록 요약해줘` | `Search` | 읽기 | `Search/SearchTests` `Planner/FindFilesFlowTests` | `find_*` `meeting_*` `clarify_cancel` `missing_file` | 2026-10-07 파일 검색 |
 | 크기·날짜 목록 | ✅ | `가장 용량이 큰 파일이 뭐야?` | `Search`(`list_files`) | 읽기 | `Search/SearchTests` `Planner/FindFilesFlowTests` | `target_see_*` `target_finder_sort_*` `target_finder_disk_usage` `target_read_latest_version` | 2026-10-28 크기·날짜 목록 |
 | 비슷한 파일 묶기 | ✅ | `비슷한 파일끼리 묶어서 보여줘` | `Search`(`group_files`) | 읽기(이동은 승인·Undo) | `Search/SearchTests` `Guard/GuardTests` | `org_group_*` `neg_group_without_tool` | 2026-11-11 비슷한 파일 묶기 |

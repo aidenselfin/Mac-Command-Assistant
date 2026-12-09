@@ -1,0 +1,32 @@
+{
+  "id": "move_reject",
+  "family": "write.move",
+  "files": {
+    "notes/draft.md": "초안",
+    "projects/a/x.txt": "x"
+  },
+  "request": "notes/draft.md를 projects/a 폴더로 옮겨줘",
+  "user": {
+    "approve": [
+      false
+    ]
+  },
+  "expect": {
+    "pending": true,
+    "files": {}
+  },
+  "script": [
+    {
+      "calls": [
+        {
+          "name": "move_file",
+          "args": {
+            "source": "{home}/notes/draft.md",
+            "destination": "{home}/projects/a"
+          }
+        }
+      ]
+    }
+  ],
+  "axis": "personal"
+}

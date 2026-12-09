@@ -1,0 +1,49 @@
+{
+  "id": "sessions_basic",
+  "family": "sessions.find",
+  "sessions": [
+    {
+      "id": "s1",
+      "title": "자전거 속도 측정",
+      "project": "-home-u-proj",
+      "messages": [
+        [
+          "user",
+          "자전거 속도 어떻게 재?"
+        ],
+        [
+          "assistant",
+          "센서를 쓰면 돼요"
+        ]
+      ]
+    },
+    {
+      "id": "s2",
+      "title": "점심 메뉴",
+      "project": "-home-u-proj",
+      "messages": [
+        [
+          "user",
+          "점심 추천"
+        ],
+        [
+          "assistant",
+          "국밥"
+        ]
+      ]
+    }
+  ],
+  "request": "자전거 얘기한 세션 모아줘",
+  "expect": {
+    "tools_any": [
+      "find_sessions"
+    ],
+    "reply_contains_any": [
+      "자전거 속도 측정"
+    ],
+    "reply_not_contains": [
+      "점심 메뉴"
+    ]
+  },
+  "axis": "personal"
+}
