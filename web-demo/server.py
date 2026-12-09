@@ -1156,6 +1156,16 @@ def replay_for(session: "DemoSession", user_text: str, ignore_pending: bool = Fa
     return script
 
 
+RESET_HINT = " 지금은 폴더가 처음과 달라 미리 받아 둔 판단을 쓸 수 없어요. 폴더 위 '초기화'를 누른 뒤 예시 버튼을 눌러 주세요."
+
+
+def replay_needs_reset(session: "DemoSession", user_text: str) -> bool:
+    """예시 명령인데 폴더가 처음과 달라 녹화 답을 못 쓰는 경우(초기화하면 쓸 수 있음)."""
+    replay_for(session, "\0")  # _REPLAY 적재
+    script = (_REPLAY or {}).get(_norm_cmd(user_text)) or (_REPLAY or {}).get(_norm_cmd(_replay_intent(user_text) or "\0"))
+    return bool(script) and set(session.fs) != set(initial_fs())
+
+
 def user_error(e: Exception) -> tuple[str, int]:
     """예외를 체험자에게 보여 줄 짧은 문구로 바꾼다. 자세한 내용은 서버 로그에만 남긴다."""
     sys.stderr.write(f"[turn-error] {type(e).__name__}: {str(e)[:200]}\n")
@@ -1284,6 +1294,9 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                     # Groq·학교 Qwen이 모두 안 되면 예시 명령만은 녹화한 AI 판단으로 끝까지 보여 준다.
                     replay_script = replay_for(session, user_text) if round_idx == 1 else None
                     if replay_script is None:
+                        if round_idx == 1 and replay_needs_reset(session, user_text):
+                            sys.stderr.write(f"[turn-error] AI 연결 실패, 폴더 변경으로 녹화 불가: {user_text[:40]}\n")
+                            raise RuntimeError("AI 연결이 잠시 끊겼어요." + RESET_HINT) from e
                         raise
                     sys.stderr.write(f"[replay] AI 연결 실패({type(e).__name__}) -> 녹화 답: {user_text[:40]}\n")
                     used_model = "AI 연결 장애 · 미리 받아 둔 판단"
@@ -1552,6 +1565,8 @@ class DemoHandler(BaseHTTPRequestHandler):
         reason = take_command_quota(self._client_ip(), sid)
         if reason == GLOBAL_FULL_MSG and sess is not None and replay_for(sess, text, ignore_pending=True):
             return "replay"  # 전체 한도가 차도 예시 명령은 AI 호출 없이 녹화 답으로 보여 준다
+        if reason == GLOBAL_FULL_MSG and sess is not None and replay_needs_reset(sess, text):
+            reason = "오늘 체험 한도가 모두 찼어요." + RESET_HINT
         if reason:
             self._send_json({"error": reason, "quota": True}, status=429)
             return "quota"
