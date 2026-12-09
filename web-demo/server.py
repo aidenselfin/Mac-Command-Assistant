@@ -1005,7 +1005,7 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 12. 어떤 AI 모델이냐고 물으면 "Symbio는 OpenAI의 공개 모델 gpt-oss(평소 120b, 붐비면 20b)를 Groq 서버로 불러 쓰고, 실행은 코드의 안전 장치가 맡아요"처럼 사실대로 답한다.
 13. '점심 뭐 먹었어?', '카페에서 얼마 썼어?'처럼 사용자 자신의 일을 물으면 관련 파일(영수증·회의록 등)을 read_file로 읽고 그 내용으로 답한다.
 14. 두 파일을 비교하라고 하면 날짜만 말하지 말고 각 파일에만 있는 구체적인 항목을 짚는다.
-15. 찾는 말(예: 보고서, 발표, 영수증)이 파일 이름에 없으면 "없다"고 답하기 전에 `search_files`로 본문까지 찾아 보고, 본문에 나오는 파일을 알려 준다. 정말 아무 데도 없을 때만 없다고 한다.
+15. 찾는 말(예: 보고서, 발표, 영수증)이 파일 이름에 없으면 "없다"고 답하기 전에 `search_files`로 본문까지 찾아 보고, 본문에 나오는 파일을 알려 준다. 정말 아무 데도 없을 때만 없다고 한다. '~ 나오는 파일', '~ 들어간 파일', '~ 관련 파일 있어?'도 본문 찾기이니 그 말로 `search_files`를 부른다(승인 대기 얘기가 아니다).
 16. 'txt 파일만 보여줘', '텍스트 파일 전부 보여줘', '이미지 파일 보여줘'처럼 종류·확장자로 물으면 파일을 읽지 말고 아래 목록에서 골라 '- 이름 (크기)' 목록으로 답한다.
 17. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
 
@@ -1249,7 +1249,8 @@ def _compact_output(res: dict[str, Any]) -> str:
 # '방금 거 되돌려'·'원래대로 해줘'는 AI를 거치지 않고 바로 되돌린다(전엔 '버튼을 누르세요'만 답함).
 # 되돌릴 게 없으면 그렇다고 바로 답한다. 짧은 명령일 때만, 질문·부정('어떻게 되돌려?'·'되돌리지 말고')과 승인 대기 중('취소해줘'=이번 제안 취소)은 AI에 넘긴다.
 UNDO_CMD_RE = re.compile(r"(되돌려|되돌리|원래\s*대로|원상\s*복구|복구\s*해|복원\s*해|다시\s*살려|살려\s*줘|실행\s*취소|취소\s*해|undo)", re.I)
-UNDO_SKIP_RE = re.compile(r"(\?|어떻게|뭐야|뭔가요|왜|할\s*수|되나|되니|돼요|버튼|말고|지\s*마|않|안\s*해)")
+# 'Undo 얘기 나오는 파일 찾아줘'가 되돌리기로 잡히던 것(실측)을 막으려고 찾기·설명 말도 뺀다.
+UNDO_SKIP_RE = re.compile(r"(\?|어떻게|뭐야|뭔가요|왜|할\s*수|되나|되니|돼요|버튼|말고|지\s*마|않|안\s*해|찾아|찾기|어디|얘기|나오는|들어간|관련|설명|알려|뜻|기능)")
 
 
 def undo_by_command(session: "DemoSession", user_text: str) -> bool:
@@ -1337,6 +1338,67 @@ def find_list_reply(session: "DemoSession", paths: list[str]) -> str:
     return "\n".join(lines)
 
 
+# '보고서 찾아줘'처럼 이름엔 없고 본문에만 있는 말로 찾으면 AI는 과제 파일 이름만 늘어놔 관객이 왜 그 파일인지 몰랐다(실측 4/4).
+# 찾기 명령이고 search_files로 찾은 파일을 답했으면 코드가 '- 이름 (크기) · 본문: "찾은 줄"' 목록으로 답한다.
+CONTENT_FIND_RE = re.compile(r"(찾아|찾기|어디\s*있|어딨|어디야|있어|있나|있니|있는지|있을까|나오는|들어간|관련)")
+CONTENT_FIND_SKIP_RE = re.compile(r"(요약|열어|보여|읽어|지워|삭제|옮겨|이동|정리|합쳐|합계|비교|차이|얼마|몇|바꿔|복사|그거|그것|이거)")
+
+
+def _matched_line(content: str, query: str) -> str:
+    q = query.lower()
+    for line in content.splitlines():
+        if q in line.lower():
+            line = line.strip().strip("[]-• ").strip()
+            return line if len(line) <= 40 else line[:39] + "…"
+    return ""
+
+
+def content_find_reply(session: "DemoSession", user_text: str, searches: list[dict[str, Any]], reply_text: str) -> str:
+    t = user_text.strip()
+    if len(t) > 40 or not CONTENT_FIND_RE.search(t) or CONTENT_FIND_SKIP_RE.search(t):
+        return ""
+    matches: dict[str, tuple[str, str]] = {}
+    for res in searches:
+        for m in res.get("matches") or []:
+            p = m.get("path")
+            if m.get("type") == "file" and p in session.fs and p not in matches:
+                matches[p] = (str(res.get("query") or ""), m.get("matched_in") or "")
+    body_hits = [p for p, (_, where) in matches.items() if where == "본문"]
+    if not body_hits or not any(posixpath.basename(p) in reply_text for p in matches):
+        return ""
+    queries = list(dict.fromkeys(q for q, _ in matches.values() if q))
+    qs = "·".join(f"'{q}'" for q in queries)
+    head = (f"{qs}는 파일 이름엔 없지만 본문에 들어 있는 파일 {len(matches)}개를 찾았어요."
+            if len(body_hits) == len(matches) else f"{qs}가 들어 있는 파일 {len(matches)}개를 찾았어요(이름 또는 본문).")
+    lines = [head]
+    for p, (q, where) in matches.items():
+        size = format_size(file_size_bytes(session.fs[p]))
+        if where == "본문":
+            ln = _matched_line(str(session.fs[p].get("content") or ""), q)
+            lines.append(f"- {posixpath.basename(p)} ({size}) · 본문: \"{ln}\"" if ln else f"- {posixpath.basename(p)} ({size}) · 본문에서 찾음")
+        else:
+            lines.append(f"- {posixpath.basename(p)} ({size}) · 이름")
+    return "\n".join(lines)
+
+
+# '승인 게이트 나오는 파일 있어?'는 AI가 승인 기능 설명으로 받아 검색을 안 했다(실측 3/3). '~ 나오는/들어간 파일'은 코드가 본문을 찾는다.
+CONTENT_TERM_RE = re.compile(r"^\s*(.{1,20}?)\s*(?:이라는\s*말이?|라는\s*말이?|얘기가?|내용이?|단어가?|말이)?\s*(?:나오는|들어간|들어\s*있는|적힌|쓰인|언급된|있는)\s*(?:파일|거|문서)")
+
+
+def content_term_search(session: "DemoSession", user_text: str) -> dict[str, Any] | None:
+    t = user_text.strip()
+    if session.pending is not None or len(t) > 40 or CONTENT_FIND_SKIP_RE.search(t):
+        return None
+    m = CONTENT_TERM_RE.match(t)
+    if not m:
+        return None
+    term = m.group(1).strip()
+    if len(term) < 2:
+        return None
+    res = session.search_files(term)
+    return res if any(x.get("type") == "file" for x in res.get("matches") or []) else None
+
+
 def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                    replay: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     def send_event(etype: str, payload: dict[str, Any]) -> None:
@@ -1397,6 +1459,48 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
             }
             send_event("done", result)
             return result
+        term_res = content_term_search(session, user_text)
+        if term_res:
+            paths = [x["path"] for x in term_res["matches"] if x.get("type") == "file"]
+            reply_text = (content_find_reply(session, user_text, [term_res], " ".join(posixpath.basename(p) for p in paths))
+                          or find_list_reply(session, paths))  # 이름에만 있으면 보통 목록
+        if term_res:
+            step_obj = {"id": "tool_find", "kind": "tool", "tool": "search_files", "title": f"파일 검색 · 이름·본문에 '{term_res['query']}'",
+                        "subtitle": "AI 호출 없이 바로", "status": "auto_ok", "detail": f"{len(paths)}개 찾음"}
+            found = paths
+            used = "AI 호출 없음 · 본문에서 찾기"
+        else:
+            found = find_by_name_paths(session, user_text)
+            used = "AI 호출 없음 · 이름으로 찾기"
+            if found:
+                words = " ".join(w for w in re.findall(r"[가-힣A-Za-z0-9_]+", user_text) if w not in FIND_STOP)[:30]
+                step_obj = {"id": "tool_find", "kind": "tool", "tool": "search_files", "title": f"파일 검색 · 이름에 '{words}'",
+                            "subtitle": "AI 호출 없이 바로", "status": "auto_ok", "detail": f"{len(found)}개 찾음"}
+                reply_text = find_list_reply(session, found)
+        if found:
+            # 이름·본문으로 찾는 짧은 명령은 AI 없이 코드가 목록으로 답한다(AI는 파일 하나를 읽어 보여 주거나 사본을 빠뜨려 단계·칩이 답과 어긋났다).
+            send_event("step_start", {**step_obj, "status": "running"})
+            send_event("step_done", step_obj)
+            chips = []
+            for path in found[:5]:
+                meta = session.fs[path]
+                sz = file_size_bytes(meta)
+                chips.append({"path": path, "name": posixpath.basename(path), "mtime": meta["mtime"],
+                              "size": sz, "size_human": format_size(sz)})
+            session.pending = None
+            session.last_changed_paths = []
+            session.history.append({"role": "user", "content": user_text})
+            session.history.append({"role": "assistant", "content": reply_text})
+            result = {
+                "reply": reply_text, "trace": [{"tool": "search_files", "args": {"query": step_obj["title"]}, "status": "auto_ok", "detail": step_obj["detail"]}],
+                "steps": [step_obj], "summary_line": _summarize_steps([step_obj]),
+                "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
+                "used_model": used, "pending": None, "result_chips": chips,
+                "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
+                "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
+            }
+            send_event("done", result)
+            return result
         session.pending = None
         session.last_changed_paths = []
         system_content = f"{SYSTEM_PROMPT}\n\n[현재 /Downloads 파일 목록]\n{session.format_fs_summary()}"
@@ -1413,6 +1517,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
         used_model = ""
         last_read_path = ""
         last_read_content = ""
+        searches: list[dict[str, Any]] = []  # search_files 결과(본문에서 찾았다는 표시용)
         read_docs: dict[str, str] = {}  # 읽은 파일 원문(읽은 순서): '영수증 다 보여줘'면 전부, 목록 요청이면 AI 답 그대로
         # 전체 하루 한도가 찼을 때는 AI를 부르지 않고 녹화한 판단으로만 보여 준다(비용 0).
         replay_script: list[dict[str, Any]] | None = replay
@@ -1628,6 +1733,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                                 if f.get("path"):
                                     touched_files.append(f["path"])
                         elif fn == "search_files":
+                            searches.append(res)
                             for m in res.get("matches") or []:
                                 if m.get("type") == "file" and m.get("path"):
                                     touched_files.append(m["path"])
@@ -1663,11 +1769,8 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
             shown = list(read_docs.items())[:4]
             parts = [f"{posixpath.basename(path)} 내용입니다.\n\n{body.strip()}" for path, body in shown]
             reply_text = "\n\n".join(parts)
-        if not session.pending and not blocked_any:
-            found = find_by_name_paths(session, user_text)
-            listed = {m.group(1).strip() for m in LIST_LINE_RE.finditer(reply_text or "")}
-            if found and listed != {posixpath.basename(p) for p in found}:
-                reply_text = find_list_reply(session, found)
+        if not session.pending and not blocked_any and searches:
+            reply_text = content_find_reply(session, user_text, searches, reply_text or "") or reply_text
         if not reply_text and read_docs:
             # 도구만 돌다 답 없이 끝나면 '처리를 완료했습니다' 대신 읽은 파일 이름이라도 보여 준다.
             reply_text = "읽은 파일입니다.\n" + "\n".join(f"- {posixpath.basename(path)}" for path in read_docs)
