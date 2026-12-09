@@ -831,6 +831,9 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     outline: none;
   }
   .command-input::placeholder { color: var(--ink-3); font-weight: 400; }
+  .char-count { display: none; flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .char-count.show { display: inline; }
+  .char-count.over { color: var(--warn); }
   .send-btn {
     width: 30px;
     height: 30px;
@@ -1266,6 +1269,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       placeholder="예: 영수증 다 합치면 얼마야?"
       autocomplete="off"
     />
+    <span class="char-count" id="charCount" aria-live="polite"></span>
     <button type="submit" class="send-btn" id="sendBtn" title="실행 (Enter)">
       <svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
     </button>
@@ -1844,6 +1848,16 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   let lastTurnEndAt = 0;
   let queuedText = null;
   const MAX_CHARS = 200;  // server.py MAX_MESSAGE_CHARS와 같게
+  // 받아쓰기·긴 문장으로 한도(200자)에 가까워지면 남은 글자 수를 보인다(180자부터).
+  const charCount = document.getElementById("charCount");
+  function updateCharCount() {
+    const n = chatInput.value.trim().length;
+    const show = n >= MAX_CHARS - 20;
+    charCount.classList.toggle("show", show);
+    charCount.classList.toggle("over", n > MAX_CHARS);
+    charCount.textContent = show ? `${n}/${MAX_CHARS}` : "";
+  }
+  chatInput.addEventListener("input", updateCharCount);
   async function sendMessage(text, fromInput = false) {
     if (!text.trim()) return;
     // 너무 긴 명령은 보내기 전에 막는다: 보내면 입력이 지워지고 빨간 '오류:'만 남아 고장처럼 보였다.
@@ -1865,6 +1879,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     const gap = 1150 - (performance.now() - lastTurnEndAt);
     if (lastTurnEndAt && gap > 0) await new Promise((r) => setTimeout(r, gap));
     chatInput.value = "";
+    updateCharCount();
     // 휴대폰: 보내면 키보드를 내려 결과·승인 칩이 가리지 않게 한다.
     if (isTouch) chatInput.blur();
     document.getElementById("quickGuide")?.classList.add("hidden");
@@ -2088,6 +2103,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     rec.onresult = (ev) => {
       const transcript = ev.results[0][0].transcript;
       chatInput.value = transcript;
+      updateCharCount();
       sendMessage(transcript, true);
     };
     rec.onend = () => { listening = false; micBtn.classList.remove("recording"); };
