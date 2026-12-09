@@ -5,7 +5,8 @@
 1. 서비스·내부 서버(127.0.0.1:PORT) 응답
 2. 공개 주소(터널, data/public_url.txt) 응답과 첫 화면
 3. QR 주소(IP)가 지금 공개 주소로 넘기는지
-4. 예시 버튼 4개를 공개 주소로 실제로 보내 답·승인 칩이 오는지(명령 4번을 쓴다)
+4. 예시 버튼 4개를 공개 주소의 /api/chat/stream(관객 화면과 같은 경로)으로 보내 답·승인 칩이 오는지,
+   첫 이벤트·끝 시간과 5초 넘으면 경고(명령 4번을 쓴다)
 5. 남은 하루 한도
 6. 서버 로그 크기·남은 디스크·최근 5분 서버 재시작 횟수(10번 이상 = 3초 재시작 반복, 배포 몇 번은 괜찮음)
 7. 최근 10분 server.log의 관객이 본 오류(turn-error·Traceback·5xx, HEAD 501 제외)와 AI 재시도·폴백 줄 수
@@ -117,6 +118,47 @@ def fetch(url: str, *, data: dict | None = None, sid: str = "", timeout: float =
         return e.code, dict(e.headers), e.read(), time.time() - t0
     except Exception as e:  # 연결 실패·시간 초과
         return 0, {}, str(e).encode(), time.time() - t0
+
+
+def fetch_stream(url: str, *, data: dict, sid: str = "", timeout: float = 40):
+    """관객 화면과 같은 /api/chat/stream으로 보내고 (코드, 첫 이벤트 초, 끝 초, 마지막 이벤트, 내용)을 돌려준다."""
+    headers = {"User-Agent": "symbio-preflight", "Content-Type": "application/json", "Accept": "text/event-stream"}
+    if sid:
+        headers["X-Session-Id"] = sid
+    req = urllib.request.Request(url, data=json.dumps(data).encode(), headers=headers)
+    t0 = time.time()
+    first = None
+    ev, last = "", ("", {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            if "text/event-stream" not in (r.headers.get("Content-Type") or ""):
+                body = r.read()
+                return r.status, None, time.time() - t0, "", {"error": body[:120].decode("utf-8", "ignore")}
+            for raw in r:
+                line = raw.decode("utf-8", "ignore").rstrip("\r\n")
+                if first is None and line:
+                    first = time.time() - t0
+                if line.startswith("event:"):
+                    ev = line[6:].strip()
+                elif line.startswith("data:"):
+                    try:
+                        last = (ev, json.loads(line[5:].strip()))
+                    except Exception:
+                        last = (ev, {"error": line[5:65]})
+                    if ev in ("done", "error"):
+                        break
+            return r.status, first, time.time() - t0, last[0], last[1]
+    except urllib.error.HTTPError as e:
+        try:
+            res = json.loads(e.read())
+        except Exception:
+            res = {"error": f"HTTP {e.code}"}
+        return e.code, first, time.time() - t0, "", res
+    except Exception as e:  # 연결 실패·시간 초과
+        return 0, first, time.time() - t0, "", {"error": str(e)[:120]}
+
+
+SLOW_SEC = 5.0  # 관객이 기다림을 느끼는 경계
 
 
 def server_limits() -> dict[str, int]:
@@ -231,6 +273,7 @@ def main() -> int:
     ap.add_argument("--replay-only", action="store_true", help="녹화 답 매칭 회귀 표만 본다(네트워크 없음)")
     args = ap.parse_args()
     t_start = time.time()
+    warns: list[str] = []
     if args.replay_only:
         print("8) 비상 녹화 답 매칭")
         check_replay()
@@ -272,7 +315,7 @@ def main() -> int:
     if args.no_examples:
         print("4) 예시 명령: 건너뜀")
     else:
-        print("4) 예시 명령 4개 (공개 주소로 실제 전송)")
+        print("4) 예시 명령 4개 (공개 주소로 관객 화면과 같은 스트림 경로로 실제 전송)")
         html = fetch(base + "/")[2].decode("utf-8", "ignore")
         prompts = dict((lbl, p) for p, lbl in re.findall(r'data-prompt="([^"]+)">.*?</svg>([^<]+)</button>', html))
         sid = f"preflight-{int(time.time())}"
@@ -282,17 +325,17 @@ def main() -> int:
                 ok(False, f"{label}: 화면에서 예시 버튼을 못 찾음", "example")
                 continue
             time.sleep(1.1)  # 세션 연타 방지(1초)에 걸리지 않게
-            code, _, body, dt = fetch(base + "/api/chat", data={"message": prompt}, sid=sid, timeout=40)
-            try:
-                res = json.loads(body)
-            except Exception:
-                res = {"error": body[:120].decode("utf-8", "ignore")}
+            code, first, dt, ev, res = fetch_stream(base + "/api/chat/stream", data={"message": prompt}, sid=sid)
             reply = (res.get("reply") or "").replace("\n", " ")
             pending = bool(res.get("pending"))
-            good = code == 200 and reply and not res.get("error") and (pending == needs_approval)
+            good = code == 200 and ev == "done" and reply and not res.get("error") and (pending == needs_approval)
             extra = " +승인 칩" if pending else ""
-            short = reply[:38] + ("…" if len(reply) > 38 else "")
-            ok(bool(good), f"{label}: {code} {dt:.1f}초{extra} · {short or res.get('error')}", "example")
+            short = reply[:30] + ("…" if len(reply) > 30 else "")
+            slow = good and ((first or 0) > SLOW_SEC or dt > SLOW_SEC)
+            timing = f"첫 이벤트 {first:.1f}초·끝 {dt:.1f}초" if first is not None else f"{dt:.1f}초"
+            ok(bool(good), f"{label}: {code} {timing}{extra}{' ⚠느림' if slow else ''} · {short or res.get('error') or ev or '이벤트 없음'}", "example")
+            if slow:
+                warns.append(f"{label} {SLOW_SEC:g}초 넘음(첫 이벤트 {first or 0:.1f}·끝 {dt:.1f}초)")
             if pending:  # 다음 예시가 같은 가상 폴더에서 돌게 승인 대기를 지운다
                 fetch(base + "/api/reset", data={}, sid=sid)
 
@@ -333,8 +376,12 @@ def main() -> int:
     print(f"\n점검 {time.time() - t_start:.0f}초 · ", end="")
     if not fails:
         print(f"모두 통과 ({len(results)}개). QR로 들어가면 {pub or args.qr} 화면이 뜹니다.")
+        for w in warns:
+            print(f"  ⚠ 경고: {w} — 실패는 아니지만 관객이 기다림을 느낄 수 있음(AI 응답 지연 확인)")
         return 0
     print(f"실패 {len(fails)}개")
+    for w in warns:
+        print(f"  ⚠ 경고: {w}")
     for key in dict.fromkeys(f[2] for f in fails if f[2]):
         print(f"  → {FIXES[key]}")
     return 1
