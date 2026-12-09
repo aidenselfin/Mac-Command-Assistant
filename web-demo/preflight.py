@@ -157,7 +157,7 @@ def recent_errors(log: Path, minutes: int = 10, now: datetime | None = None) -> 
             last_t = t
         if last_t is None or last_t < since:
             continue
-        if raw.startswith("[turn-error]"):
+        if raw.startswith("[turn-error]") or raw.startswith("[replay]"):  # replay = AI 전체 장애로 녹화 답을 씀
             out["user"] += 1
         elif raw.startswith("Traceback"):
             out["exc"] += 1

@@ -1,0 +1,85 @@
+{
+ "12월 회의록 핵심만 요약해줘": [
+  {
+   "choices": [
+    {
+     "message": {
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "fc_c92ceb94-9a4f-4b54-8f4b-90a3090e4680",
+        "type": "function",
+        "function": {
+         "name": "read_file",
+         "arguments": "{\"path\":\"/Downloads/회의록_12월.txt\"}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "choices": [
+    {
+     "message": {
+      "content": "12월 회의록 핵심 요약  \n- 한글 경로 정규화(NFD→NFC)와 자모 보정 병합 작업 진행 (과제 8/18 → 16/18)  \n- 최근 파일 삭제 규칙 충돌 해결 (0/6 → 6/6, 회귀 59/60)  \n- GitHub에 한 줄 설치 스크립트(setup.sh) 배포 완료"
+     }
+    }
+   ]
+  }
+ ],
+ "과제 파일 중에 제일 최신본이 뭐야?": [
+  {
+   "choices": [
+    {
+     "message": {
+      "content": "가장 최신 과제 파일은 /Downloads/과제_진짜최종_v2.txt 입니다."
+     }
+    }
+   ]
+  }
+ ],
+ "다운로드 폴더 파일들 종류별로 폴더 만들어서 정리해줘": [
+  {
+   "choices": [
+    {
+     "message": {
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "fc_a8b8c1e5-00ed-4f87-bcfe-0829dccf57c9",
+        "type": "function",
+        "function": {
+         "name": "organize_files",
+         "arguments": "{\"moves\":[{\"destination_folder\":\"/Downloads/설치 파일\",\"source\":\"/Downloads/Chrome_setup_2025.dmg\"},{\"destination_folder\":\"/Downloads/설치 파일\",\"source\":\"/Downloads/ZoomInstaller_old.dmg\"},{\"destination_folder\":\"/Downloads/문서\",\"source\":\"/Downloads/강의계획서_2025봄_구버전.pdf\"},{\"destination_folder\":\"/Downloads/과제\",\"source\":\"/Downloads/과제_진짜최종_v2.txt\"},{\"destination_folder\":\"/Downloads/과제\",\"source\":\"/Downloads/과제_초안.txt\"},{\"destination_folder\":\"/Downloads/과제\",\"source\":\"/Downloads/과제_최종.txt\"},{\"destination_folder\":\"/Downloads/메모\",\"source\":\"/Downloads/무제_임시메모.txt\"},{\"destination_folder\":\"/Downloads/문서\",\"source\":\"/Downloads/사회혁신_강의노트_11주차.txt\"},{\"destination_folder\":\"/Downloads/이미지\",\"source\":\"/Downloads/스크린샷 2026-09-02 오후 3.12.44.png\"},{\"destination_folder\":\"/Downloads/영수증\",\"source\":\"/Downloads/영수증_점심.txt\"},{\"destination_folder\":\"/Downloads/영수증\",\"source\":\"/Downloads/영수증_카페_팀회의.txt\"},{\"destination_folder\":\"/Downloads/회의록\",\"source\":\"/Downloads/회의록_11월.txt\"},{\"destination_folder\":\"/Downloads/회의록\",\"source\":\"/Downloads/회의록_12월 (1).txt\"},{\"destination_folder\":\"/Downloads/회의록\",\"source\":\"/Downloads/회의록_12월.txt\"}]}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "중복되거나 오래돼서 안 쓰는 쓸데없는 파일들 삭제해줘": [
+  {
+   "choices": [
+    {
+     "message": {
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "fc_abfaa9e6-6e43-45fb-b90e-874ba49c79e0",
+        "type": "function",
+        "function": {
+         "name": "batch_delete_files",
+         "arguments": "{\"paths\":[\"/Downloads/Chrome_setup_2025.dmg\",\"/Downloads/ZoomInstaller_old.dmg\",\"/Downloads/무제_임시메모.txt\",\"/Downloads/스크린샷 2026-09-02 오후 3.12.44.png\",\"/Downloads/회의록_12월 (1).txt\",\"/Downloads/강의계획서_2025봄_구버전.pdf\"],\"reason\":\"오래된 설치 파일·임시 메모·중복 사본·오래된 스크린샷·지난 학기 자료\"}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

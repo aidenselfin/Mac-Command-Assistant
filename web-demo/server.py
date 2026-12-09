@@ -1106,13 +1106,38 @@ def call_llm(messages: list[dict[str, Any]], on_wait: Any = None) -> tuple[dict[
         _llm_semaphore.release()
 
 
+_REPLAY: dict[str, list[dict[str, Any]]] | None = None
+
+
+def _norm_cmd(text: str) -> str:
+    return re.sub(r"[\s.,!?~·]+", "", text)
+
+
+def replay_for(session: "DemoSession", user_text: str) -> list[dict[str, Any]] | None:
+    """AI가 전부 안 될 때 예시 명령이면 미리 녹화한 AI 응답(replay.json)을 돌려준다.
+
+    녹화는 처음 상태의 가상 폴더에서 받은 것이라 폴더가 그대로일 때만 쓴다(도구는 지금 폴더에서 실제로 실행된다).
+    """
+    global _REPLAY
+    if _REPLAY is None:
+        try:
+            raw = json.loads((HERE / "replay.json").read_text(encoding="utf-8"))
+            _REPLAY = {_norm_cmd(k): v for k, v in raw.items()}
+        except Exception:
+            _REPLAY = {}
+    script = _REPLAY.get(_norm_cmd(user_text))
+    if not script or session.pending or set(session.fs) != set(initial_fs()):
+        return None
+    return script
+
+
 def user_error(e: Exception) -> tuple[str, int]:
     """예외를 체험자에게 보여 줄 짧은 문구로 바꾼다. 자세한 내용은 서버 로그에만 남긴다."""
     sys.stderr.write(f"[turn-error] {type(e).__name__}: {str(e)[:200]}\n")
     if isinstance(e, RuntimeError):
         return str(e), 429  # 한도·대기 초과처럼 사람에게 보여 줄 문구로 만든 오류
     if isinstance(e, (urllib.error.URLError, TimeoutError)):
-        return "AI 서버 응답이 잠시 늦어요. 같은 명령을 한 번 더 보내 주세요.", 502
+        return "AI 서버 응답이 잠시 늦어요. 같은 명령을 한 번 더 보내거나, 예시 버튼을 눌러 보세요.", 502
     return "처리 중 문제가 생겼어요. 같은 명령을 한 번 더 보내 주세요.", 500
 
 
@@ -1199,6 +1224,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
         used_model = ""
         last_read_path = ""
         last_read_content = ""
+        replay_script: list[dict[str, Any]] | None = None
 
         for round_idx in range(1, 7):
             step_id = f"llm_{round_idx}"
@@ -1209,15 +1235,29 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
                 "status": "running",
             })
             t_llm = time.time()
-            data, used_model = call_llm(
-                messages,
-                on_wait=lambda sid=step_id: send_event("step_start", {
-                    "id": sid,
-                    "kind": "llm",
-                    "title": "다른 체험자 요청 처리 중 — 순서 대기 중…",
-                    "status": "running",
-                }),
-            )
+            if replay_script is not None:
+                if round_idx > len(replay_script):
+                    break
+                data = replay_script[round_idx - 1]
+            else:
+                try:
+                    data, used_model = call_llm(
+                        messages,
+                        on_wait=lambda sid=step_id: send_event("step_start", {
+                            "id": sid,
+                            "kind": "llm",
+                            "title": "다른 체험자 요청 처리 중 — 순서 대기 중…",
+                            "status": "running",
+                        }),
+                    )
+                except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+                    # Groq·학교 Qwen이 모두 안 되면 예시 명령만은 녹화한 AI 판단으로 끝까지 보여 준다.
+                    replay_script = replay_for(session, user_text) if round_idx == 1 else None
+                    if replay_script is None:
+                        raise
+                    sys.stderr.write(f"[replay] AI 연결 실패({type(e).__name__}) -> 녹화 답: {user_text[:40]}\n")
+                    used_model = "AI 연결 장애 · 미리 받아 둔 판단"
+                    data = replay_script[0]
             llm_ms = int((time.time() - t_llm) * 1000)
 
             choice = data["choices"][0]
