@@ -7,6 +7,7 @@
 3. QR 주소(IP)가 지금 공개 주소로 넘기는지
 4. 예시 버튼 4개를 공개 주소로 실제로 보내 답·승인 칩이 오는지(명령 4번을 쓴다)
 5. 남은 하루 한도
+6. 서버 로그 크기·남은 디스크·최근 5분 서버 재시작 횟수(10번 이상 = 3초 재시작 반복, 배포 몇 번은 괜찮음)
 끝에 '모두 통과' 또는 실패 항목과 고치는 법을 한 줄씩 보여 준다.
 """
 from __future__ import annotations
@@ -16,7 +17,9 @@ import json
 import os
 import re
 import subprocess
+import shutil
 import time
+from datetime import datetime, timedelta
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -40,6 +43,8 @@ FIXES = {
     "tunnel": "터널만 새로: pkill -f '^/.*cloudflared tunnel .*--url http://127.0.0.1:8790'  (30초 뒤 다시 점검, QR은 IP라 그대로)",
     "qr": "QR 주소가 서버 IP:8790인지, 방화벽(8790) 열림 확인",
     "example": "data/server.log 끝부분 확인(AI 키·한도), 계속 실패하면 서비스 재시작",
+    "loop": "data/server.log 끝 30줄에서 Traceback 확인 → 직전 커밋으로 되돌리고 ./deploy.sh",
+    "log": "로그 비우기(서버 무중단): : > data/server.log; : > data/tunnel.log",
     "quota": "한도 늘리기: symbio-demo.service에 DEMO_LIMIT_GLOBAL 등 올리고 재시작",
 }
 
@@ -95,6 +100,40 @@ def server_limits() -> dict[str, int]:
     except Exception:
         pass
     return names
+
+
+EXIT_RE = re.compile(r"^\[(\w{3} \w{3} +\d+ \d+:\d+:\d+(?: [AP]M)?) \w+ (\d{4})\] server exited")
+
+
+def recent_server_exits(log: Path, minutes: int = 5) -> int:
+    """run-public.sh가 남긴 'server exited' 줄 중 최근 minutes분 안의 수(배포 1번 = 1)."""
+    if not log.exists():
+        return 0
+    since = datetime.now() - timedelta(minutes=minutes)
+    n = 0
+    with log.open("rb") as f:
+        f.seek(max(0, log.stat().st_size - 200_000))  # 끝부분만 읽는다
+        for raw in f.read().decode("utf-8", "ignore").splitlines():
+            m = EXIT_RE.match(raw)
+            if not m:
+                continue
+            for fmt in ("%a %b %d %I:%M:%S %p %Y", "%a %b %d %H:%M:%S %Y"):
+                try:
+                    t = datetime.strptime(f"{' '.join(m.group(1).split())} {m.group(2)}", fmt)
+                except ValueError:
+                    continue
+                n += t >= since
+                break
+    return n
+
+
+def server_age() -> int:
+    """지금 서버 프로세스가 뜬 지 몇 초인지(-1 = 없음)."""
+    pid = subprocess.run(["pgrep", "-f", f"^python3 server\\.py .*--port {PORT}( |$)"], capture_output=True, text=True).stdout.split()
+    if not pid:
+        return -1
+    out = subprocess.run(["ps", "-o", "etimes=", "-p", pid[0]], capture_output=True, text=True).stdout.strip()
+    return int(out) if out.isdigit() else -1
 
 
 def main() -> int:
@@ -170,6 +209,15 @@ def main() -> int:
     ok(left_cmd >= 200 and left_llm >= 400,
        f"명령 {b.get('cmds', 0)}/{lim['DEMO_LIMIT_GLOBAL']} (남음 {left_cmd}) · AI 호출 {b.get('llm', 0)}/{lim['DEMO_LIMIT_LLM']} (남음 {left_llm}) · 1인 {lim['DEMO_LIMIT_PER_SESSION']}번",
        "quota")
+
+    print("6) 서버 안정성·로그")
+    exits = recent_server_exits(DATA / "server.log")
+    age = server_age()
+    ok(age >= 0 and exits < 10, f"서버 프로세스 {'없음' if age < 0 else f'{age}초째'} · 최근 5분 재시작 {exits}번", "loop")
+    sizes = {n: (DATA / n).stat().st_size if (DATA / n).exists() else 0 for n in ("server.log", "tunnel.log")}
+    free_gb = shutil.disk_usage(DATA).free / 1e9
+    ok(max(sizes.values()) < 50e6 and free_gb > 1,
+       f"로그 server {sizes['server.log'] / 1e3:.0f}KB · tunnel {sizes['tunnel.log'] / 1e3:.0f}KB · 디스크 남음 {free_gb:.0f}GB", "log")
 
     fails = [r for r in results if not r[0]]
     print(f"\n점검 {time.time() - t_start:.0f}초 · ", end="")
