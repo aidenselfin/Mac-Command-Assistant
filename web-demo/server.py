@@ -820,7 +820,7 @@ class DemoSession:
         self.last_changed_paths = restored
         self.pending = None
         self.updated_at = time.time()
-        return {"ok": True, "message": f"실행 취소 완료: {item['label']} 이전 상태로 복원했습니다."}
+        return {"ok": True, "message": f"되돌리기 완료: '{item['label']}' 하기 전 상태로 돌려놓았습니다."}
 
 
 SESSIONS: dict[str, DemoSession] = {}

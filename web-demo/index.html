@@ -676,6 +676,7 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
     max-height: 110px;
     overflow-y: auto;
   }
+  .choice-hint { font-size: 12px; color: var(--warn); font-weight: 600; margin: 2px 0 6px; }
   .choice-list { display: flex; flex-direction: column; gap: 5px; }
   .choice-row-btn {
     width: 100%;
@@ -1610,6 +1611,7 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
       box.innerHTML = `
         <div class="choice-question">${escapeHtml(pending.summary)}</div>
         ${pending.preview ? `<div class="choice-preview">${escapeHtml(pending.preview)}</div>` : ""}
+        <div class="choice-hint">아직 아무 파일도 바뀌지 않았어요 · 아래 버튼을 눌러야 실행돼요</div>
         <div class="choice-list">
           <button type="button" class="choice-row-btn primary"><span class="choice-num">1</span><span>승인하고 실행</span></button>
           <button type="button" class="choice-row-btn"><span class="choice-num">2</span><span>취소</span></button>
@@ -1772,8 +1774,17 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
       const res = await api("/api/undo", "POST", {});
       renderFiles(res.files);
       updateUndoState(res.can_undo, res.undo_label);
-      showToast(res.message || "이전 상태로 복원했습니다.");
-      hudCard.classList.remove("open");
+      const msg = res.message || "이전 상태로 돌려놓았습니다.";
+      if (hudCard.classList.contains("open")) {
+        const replyEl = document.createElement("div");
+        replyEl.className = "hud-reply";
+        replyEl.textContent = msg;
+        hudBody.appendChild(replyEl);
+        replyEl.scrollIntoView({ block: "nearest" });
+      } else {
+        showToast(msg);
+      }
+      addHistory("되돌리기", msg);
     } catch (err) {
       showToast(`복원 실패: ${err.message}`);
     }
