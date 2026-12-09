@@ -1544,11 +1544,33 @@ class DemoHandler(BaseHTTPRequestHandler):
             if not html_path.exists():
                 self.send_error(HTTPStatus.NOT_FOUND, "index.html missing")
                 return
-            data = html_path.read_bytes().replace(b"__SYMBIO_QR_URL__", QR_URL.encode())
+            # 링크 미리보기(카톡·슬랙)는 og:image에 https 절대 주소를 요구한다: 터널 Host면 그대로, 아니면 현재 터널 주소
+            page_url = ""
+            if host and not host[0].isdigit() and host != "localhost":
+                page_url = "https://" + host
+            elif pub.exists():
+                page_url = pub.read_text(encoding="utf-8").strip().rstrip("/")
+            data = (html_path.read_bytes()
+                    .replace(b"__SYMBIO_QR_URL__", QR_URL.encode())
+                    .replace(b"__SYMBIO_PAGE_URL__", page_url.encode()))
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if self.path.split("?")[0] == "/og.png":
+            img = HERE / "og.png"
+            if not img.exists():
+                self.send_error(HTTPStatus.NOT_FOUND)
+                return
+            data = img.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=3600")
             self.end_headers()
             self.wfile.write(data)
             return

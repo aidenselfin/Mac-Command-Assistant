@@ -205,6 +205,9 @@ def main() -> int:
         code, _, body, dt = fetch(pub + "/")
         page = body.decode("utf-8", "ignore")
         ok(code == 200 and "quick-pill" in page and "__SYMBIO_" not in page, f"첫 화면 {code}, 예시 버튼 {page.count('class=\"quick-pill\"')}개 ({dt:.1f}초)", "tunnel")
+        og = f'content="{pub.rstrip("/")}/og.png"'
+        code, hdr, body, dt = fetch(pub + "/og.png")
+        ok(og in page and code == 200 and body[:8] == b"\x89PNG\r\n\x1a\n", f"링크 미리보기 그림 {code} {len(body)//1024}KB, og:image 절대 주소 {'맞음' if og in page else '틀림'}", "tunnel")
 
     print("3) QR 주소")
     code, hdr, _, dt = fetch(args.qr, follow=False, timeout=8)
