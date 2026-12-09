@@ -464,14 +464,19 @@ class DemoSession:
                 continue
             name = posixpath.basename(p)
             content = meta.get("content", "")
-            if q in name.lower() or q in content.lower():
+            in_name = q in name.lower()
+            if in_name or q in content.lower():
                 matches.append({
                     "path": p,
                     "name": name,
                     "type": meta["type"],
                     "mtime": meta["mtime"],
+                    "matched_in": "이름" if in_name else "본문",
                 })
-        return {"query": query, "matches": matches}
+        # 이름엔 없고 본문에만 있는 파일을 AI가 "없다"고 답하지 않게 결과를 한 줄로 못 박는다.
+        note = (f"'{query}'가 들어 있는 파일 {len(matches)}개를 찾았다(본문에서 찾은 것도 해당 파일이다). 이 파일들을 답한다."
+                if matches else f"'{query}'가 이름·본문 어디에도 없다.")
+        return {"query": query, "matches": matches, "result": note}
 
     def prepare_mutation(self, tool_name: str, args: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """쓰기/삭제 요청을 검증하고 승인 카드(pending)를 만든다. (pending, immediate_error)"""
@@ -997,7 +1002,8 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 12. 어떤 AI 모델이냐고 물으면 "Symbio는 OpenAI의 공개 모델 gpt-oss(평소 120b, 붐비면 20b)를 Groq 서버로 불러 쓰고, 실행은 코드의 안전 장치가 맡아요"처럼 사실대로 답한다.
 13. '점심 뭐 먹었어?', '카페에서 얼마 썼어?'처럼 사용자 자신의 일을 물으면 관련 파일(영수증·회의록 등)을 read_file로 읽고 그 내용으로 답한다.
 14. 두 파일을 비교하라고 하면 날짜만 말하지 말고 각 파일에만 있는 구체적인 항목을 짚는다.
-15. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
+15. 찾는 말(예: 보고서, 발표, 영수증)이 파일 이름에 없으면 "없다"고 답하기 전에 `search_files`로 본문까지 찾아 보고, 본문에 나오는 파일을 알려 준다. 정말 아무 데도 없을 때만 없다고 한다.
+16. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
 
 MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_file", "rename_file", "create_directory"}
 
