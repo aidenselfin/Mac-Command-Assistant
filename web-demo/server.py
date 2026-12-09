@@ -51,6 +51,7 @@ LIMIT_PER_SESSION = int(os.environ.get("DEMO_LIMIT_PER_SESSION", "60"))  # 한 �
 LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "1000"))  # 전체 하루 명령 수(데모데이 방문자 기준, 비용은 하루 2달러 안팎)
 LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "3000"))     # 전체 하루 AI 호출 수
 DATA_DIR = HERE / "data"
+QR_URL = os.environ.get("DEMO_QR_URL", "http://188.245.215.42:8790/")  # 포스터 QR 주소: 터널이 바뀌면 열린 화면이 여기로 다시 들어와 새 터널로 넘어간다
 _usage_lock = threading.Lock()
 _usage: dict[str, Any] = {}
 
@@ -1496,7 +1497,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             if not html_path.exists():
                 self.send_error(HTTPStatus.NOT_FOUND, "index.html missing")
                 return
-            data = html_path.read_bytes()
+            data = html_path.read_bytes().replace(b"__SYMBIO_QR_URL__", QR_URL.encode())
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))

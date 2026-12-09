@@ -979,6 +979,20 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     transition: opacity 0.18s, transform 0.18s;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .reconnect-bar {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    width: min(420px, calc(100vw - 32px)); box-sizing: border-box;
+    display: none; align-items: center; gap: 10px;
+    background: #18181b; color: #fff; padding: 11px 12px 11px 14px; border-radius: 12px;
+    font-size: 13px; font-weight: 600; line-height: 1.35; z-index: 120;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.32);
+  }
+  .reconnect-bar.show { display: flex; }
+  .reconnect-bar span { flex: 1; min-width: 0; }
+  .reconnect-bar a {
+    flex: none; background: #2563eb; color: #fff; text-decoration: none;
+    padding: 8px 12px; border-radius: 9px; font-size: 13px; white-space: nowrap;
+  }
 
   /* Responsive */
   @media (max-width: 1080px) {
@@ -1238,6 +1252,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="reconnect-bar" id="reconnectBar" role="alert"><span>체험 서버 주소가 바뀌었어요. 눌러서 새 주소로 다시 들어오세요.</span><a id="reconnectLink" href="__SYMBIO_QR_URL__">다시 연결</a></div>
 
 <script>
 (() => {
@@ -1363,6 +1378,28 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     return `<svg class="ic ic-sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`;
   }
 
+  // 터널이 다시 떠 주소가 바뀌면 옛 주소는 DNS부터 실패한다. 서버에 정말 못 닿을 때만
+  // QR(IP) 주소로 가는 버튼을 띄운다. IP 주소는 지금 터널로 넘겨 준다.
+  const QR_URL = "__SYMBIO_QR_URL__";
+  let reconnectChecking = false;
+  async function offerReconnectIfGone() {
+    if (reconnectChecking || !/^https?:\/\//.test(QR_URL)) return;
+    reconnectChecking = true;
+    try {
+      for (let i = 0; i < 2; i++) {
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), 4000);
+        try {
+          const r = await fetch("/api/health", { cache: "no-store", signal: ctl.signal });
+          if (r.ok) return;
+        } catch (_) {
+        } finally { clearTimeout(t); }
+        if (i === 0) await new Promise(r => setTimeout(r, 1500));
+      }
+      document.getElementById("reconnectBar").classList.add("show");
+    } finally { reconnectChecking = false; }
+  }
+
   async function api(path, method = "GET", body = null) {
     const opts = {
       method,
@@ -1371,7 +1408,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     if (body) opts.body = JSON.stringify(body);
     const offlineMsg = "서버와 연결이 잠시 끊겼어요. 잠시 뒤 다시 눌러 주세요.";
     let res;
-    try { res = await fetch(path, opts); } catch (_) { throw new Error(offlineMsg); }
+    try { res = await fetch(path, opts); } catch (_) { offerReconnectIfGone(); throw new Error(offlineMsg); }
     const data = await res.json().catch(() => ({ error: res.status >= 500 ? offlineMsg : "응답을 읽지 못했어요. 다시 눌러 주세요." }));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
@@ -1771,6 +1808,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     } catch (err) {
       // 네트워크가 끊기거나 터널이 바뀌면 브라우저 영어 오류 대신 쉬운 안내를 보인다.
       const offline = err instanceof TypeError || /^HTTP (502|503|504|520|521|522|523|524|530)$/.test(err.message);
+      if (offline) offerReconnectIfGone();
       hud.fail(offline ? "서버와 연결이 잠시 끊겼어요. 잠시 뒤 다시 보내고, 계속 안 되면 QR을 다시 찍어 주세요." : err.message);
     } finally {
       busy = false;

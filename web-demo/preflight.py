@@ -120,7 +120,7 @@ def main() -> int:
         ok(code == 200, f"공개 주소 health {code} ({dt:.1f}초)", "tunnel")
         code, _, body, dt = fetch(pub + "/")
         page = body.decode("utf-8", "ignore")
-        ok(code == 200 and "quick-pill" in page, f"첫 화면 {code}, 예시 버튼 {page.count('class=\"quick-pill\"')}개 ({dt:.1f}초)", "tunnel")
+        ok(code == 200 and "quick-pill" in page and "__SYMBIO_" not in page, f"첫 화면 {code}, 예시 버튼 {page.count('class=\"quick-pill\"')}개 ({dt:.1f}초)", "tunnel")
 
     print("3) QR 주소")
     code, hdr, _, dt = fetch(args.qr, follow=False, timeout=8)
