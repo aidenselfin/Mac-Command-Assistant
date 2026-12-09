@@ -9,6 +9,7 @@
 5. 남은 하루 한도
 6. 서버 로그 크기·남은 디스크·최근 5분 서버 재시작 횟수(10번 이상 = 3초 재시작 반복, 배포 몇 번은 괜찮음)
 7. 최근 10분 server.log의 관객이 본 오류(turn-error·Traceback·5xx, HEAD 501 제외)와 AI 재시도·폴백 줄 수
+8. AI가 모두 끊겼을 때 쓰는 녹화 답의 유사 매칭 회귀 표(네트워크 없이, --replay-only로 이것만)
 끝에 '모두 통과' 또는 실패 항목과 고치는 법을 한 줄씩 보여 준다.
 """
 from __future__ import annotations
@@ -47,8 +48,41 @@ FIXES = {
     "loop": "data/server.log 끝 30줄에서 Traceback 확인 → 직전 커밋으로 되돌리고 ./deploy.sh",
     "log": "로그 비우기(서버 무중단): : > data/server.log; : > data/tunnel.log",
     "errors": "data/server.log에서 grep -nE 'turn-error|Traceback| 5[0-9][0-9] -$' 로 원인 확인 → 코드 탓이면 직전 커밋으로 되돌리고 ./deploy.sh",
+    "replay": "server.py의 _REPLAY_INTENTS·_REPLAY_NEGATION·_REPLAY_COMPOUND 키워드 표를 위 실패 문장에 맞게 고친 뒤 ./deploy.sh",
     "quota": "한도 늘리기: symbio-demo.service에 DEMO_LIMIT_GLOBAL 등 올리고 재시작",
 }
+
+# 관객이 칠 법한 변형 → 기대 녹화 원문 앞 글자(None = 녹화 답을 쓰면 안 됨: 다른 달·부정·복합·질문·잡담)
+REPLAY_CASES: list[tuple[str, str | None]] = [
+    ("회의록 요약해줘", "12월 회의록"), ("12월 회의록 내용 알려줘", "12월 회의록"), ("회의록 핵심만", "12월 회의록"),
+    ("최신 과제 뭐야", "과제 파일"), ("과제 최신본 찾아줘", "과제 파일"), ("마지막 과제 파일 뭐야?", "과제 파일"),
+    ("파일 종류별로 정리해줘", "다운로드 폴더"), ("다운로드 폴더 정리해줘", "다운로드 폴더"), ("확장자별로 나눠줘", "다운로드 폴더"),
+    ("쓸데없는 파일 지워줘", "중복되거나"), ("중복 파일 삭제해줘", "중복되거나"), ("오래된 파일 치워줘", "중복되거나"),
+    ("11월 회의록 요약해줘", None), ("1월 회의록 요약해줘", None), ("회의록 지워줘", None), ("과제 정리해줘", None),
+    ("과제 삭제해줘", None), ("파일 삭제해줘", None), ("삭제하지마", None), ("삭제 말고 정리해줘", None),
+    ("정리하는 법 알려줘", None), ("어떻게 쓰는 거야?", None), ("되돌려줘", None), ("안녕", None),
+    ("회의록 요약하고 과제 최신본도 알려줘", None), ("정리하고 중복 파일 삭제해줘", None),
+    ("회의록이랑 과제 최신본 알려줘", None), ("12월 회의록 요약 말고 과제 알려줘", None),
+]
+
+
+def check_replay() -> None:
+    """server.py의 녹화 매칭을 표와 맞춰 본다. 표의 기대 원문이 replay.json에 실제로 있는지도 본다."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("demo_server", HERE / "server.py")
+    srv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(srv)  # type: ignore[union-attr]
+    keys = list(json.loads((HERE / "replay.json").read_text(encoding="utf-8")))
+    missing = [cmd for cmd, _, _ in srv._REPLAY_INTENTS if cmd not in keys]
+    ok(not missing, f"녹화 원문 {len(keys)}개 · 매칭 대상이 녹화에 없음 {missing or '0'}", "replay")
+    wrong = []
+    for text, want in REPLAY_CASES:
+        got = srv._replay_intent(text)
+        if (got is None) != (want is None) or (want and not got.startswith(want)):
+            wrong.append(f"'{text}' → {got or '없음'} (기대 {want or '없음'})")
+    ok(not wrong, f"관객 변형 {len(REPLAY_CASES)}개 중 기대와 다름 {len(wrong)}개"
+       + "".join(f"\n     {w}" for w in wrong), "replay")
+
 
 results: list[tuple[bool, str, str]] = []  # (통과, 항목, 고치는 법 키)
 
@@ -185,8 +219,15 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--qr", default=DEFAULT_QR, help="포스터 QR이 가리키는 주소")
     ap.add_argument("--no-examples", action="store_true", help="예시 명령을 보내지 않는다(한도 아끼기)")
+    ap.add_argument("--replay-only", action="store_true", help="녹화 답 매칭 회귀 표만 본다(네트워크 없음)")
     args = ap.parse_args()
     t_start = time.time()
+    if args.replay_only:
+        print("8) 비상 녹화 답 매칭")
+        check_replay()
+        bad = [r for r in results if not r[0]]
+        print(f"\n{'모두 통과' if not bad else f'실패 {len(bad)}개'} ({len(results)}개)")
+        return 1 if bad else 0
 
     print("1) 서버")
     st = subprocess.run(["systemctl", "--user", "is-active", "symbio-demo"], capture_output=True, text=True).stdout.strip()
@@ -273,6 +314,9 @@ def main() -> int:
     ok(hard == 0 and e["retry"] < 10,
        f"관객 오류 {e['user']} · 예외 {e['exc']} · 5xx {e['http5']} · AI 재시도·폴백 {e['retry']}"
        + (f"\n     마지막: {e['last']}" if e["last"] else ""), "errors")
+
+    print("8) 비상 녹화 답 매칭")
+    check_replay()
 
     fails = [r for r in results if not r[0]]
     print(f"\n점검 {time.time() - t_start:.0f}초 · ", end="")
