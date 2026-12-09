@@ -7,7 +7,7 @@ window.__earlyCmd = null;
 document.addEventListener("click", function (e) { if (window.__symbioReady) return; var b = e.target.closest && e.target.closest(".quick-pill"); if (b) { e.preventDefault(); window.__earlyCmd = b.dataset.prompt; } }, true);
 document.addEventListener("submit", function (e) { if (window.__symbioReady || e.target.id !== "chatForm") return; e.preventDefault(); var i = document.getElementById("chatInput"); if (i && i.value.trim()) window.__earlyCmd = i.value; }, true);</script>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
 <title>Symbio — macOS 백그라운드 파일 비서 체험</title>
 <meta name="description" content="말 한마디로 파일을 찾고 정리하는 macOS 비서 Symbio를 휴대폰에서 바로 체험해 보세요." />
 <meta property="og:type" content="website" />
@@ -546,7 +546,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   .bl-stack {
     position: fixed;
     left: var(--chip-m);
-    bottom: var(--chip-m);
+    bottom: calc(var(--chip-m) + var(--kb, 0px));
     width: min(var(--chip-w), calc(100vw - 32px));
     display: flex;
     flex-direction: column;
@@ -566,7 +566,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     overflow: hidden;
     display: none;
     flex-direction: column;
-    max-height: 52dvh;
+    max-height: min(52dvh, calc(var(--vvh, 100dvh) - 170px));
     animation: chipUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .hud-chip.open { display: flex; }
@@ -1310,6 +1310,21 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
 
   const chatForm = document.getElementById("chatForm");
   const chatInput = document.getElementById("chatInput");
+  const isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  // 아이폰 등은 키보드가 떠도 화면 높이가 그대로라 아래 고정 입력창이 가린다:
+  // 보이는 영역(visualViewport) 기준으로 왼쪽 아래 칩을 키보드 위로 올리고 대화창 높이를 줄인다.
+  const vv = window.visualViewport;
+  if (vv) {
+    const fitKeyboard = () => {
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      const root = document.documentElement.style;
+      root.setProperty("--kb", (kb > 80 ? kb : 0) + "px");
+      root.setProperty("--vvh", Math.round(vv.height) + "px");
+    };
+    vv.addEventListener("resize", fitKeyboard);
+    vv.addEventListener("scroll", fitKeyboard);
+    fitKeyboard();
+  }
   const sendBtn = document.getElementById("sendBtn");
   const micBtn = document.getElementById("micBtn");
 
@@ -1770,6 +1785,8 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     turnStarted = true;
     sendBtn.disabled = true;
     chatInput.value = "";
+    // 휴대폰: 보내면 키보드를 내려 결과·승인 칩이 가리지 않게 한다.
+    if (isTouch) chatInput.blur();
     document.getElementById("quickGuide")?.classList.add("hidden");
     symbioPopover.classList.remove("open");
     // 이전 명령의 결과 파일 칩은 새 명령과 무관하므로 닫는다(승인 대기 중 헷갈림 방지).
@@ -1836,7 +1853,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     } finally {
       busy = false;
       sendBtn.disabled = false;
-      chatInput.focus();
+      if (!isTouch) chatInput.focus(); // 휴대폰에서 다시 포커스하면 키보드가 올라와 결과를 가린다
     }
   }
 
