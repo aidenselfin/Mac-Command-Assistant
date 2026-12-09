@@ -87,12 +87,15 @@ def _day_bucket() -> dict[str, Any]:
     return _usage
 
 
+GLOBAL_FULL_MSG = "오늘 체험 한도가 모두 찼어요. 위 예시 버튼은 미리 받아 둔 AI 판단으로 계속 체험할 수 있어요."
+
+
 def take_command_quota(ip: str, sid: str | None = None) -> str | None:
     """명령 1건을 쓸 수 있으면 None, 한도를 넘으면 안내 문구."""
     with _usage_lock:
         b = _day_bucket()
         if b["cmds"] >= LIMIT_GLOBAL_CMDS or b["llm"] >= LIMIT_GLOBAL_LLM:
-            return "오늘 체험 한도가 모두 찼어요. 내일 다시 써 주세요."
+            return GLOBAL_FULL_MSG
         sids = b.setdefault("sids", {})
         if sid and sids.get(sid, 0) >= LIMIT_PER_SESSION:
             return f"한 사람당 하루 {LIMIT_PER_SESSION}번까지 체험할 수 있어요. 다른 분께도 기회를 나눠 주세요!"
@@ -1135,7 +1138,7 @@ def _replay_intent(text: str) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
-def replay_for(session: "DemoSession", user_text: str) -> list[dict[str, Any]] | None:
+def replay_for(session: "DemoSession", user_text: str, ignore_pending: bool = False) -> list[dict[str, Any]] | None:
     """AI가 전부 안 될 때 예시 명령이면 미리 녹화한 AI 응답(replay.json)을 돌려준다.
 
     녹화는 처음 상태의 가상 폴더에서 받은 것이라 폴더가 그대로일 때만 쓴다(도구는 지금 폴더에서 실제로 실행된다).
@@ -1148,7 +1151,7 @@ def replay_for(session: "DemoSession", user_text: str) -> list[dict[str, Any]] |
         except Exception:
             _REPLAY = {}
     script = _REPLAY.get(_norm_cmd(user_text)) or _REPLAY.get(_norm_cmd(_replay_intent(user_text) or "\0"))
-    if not script or session.pending or set(session.fs) != set(initial_fs()):
+    if not script or (session.pending and not ignore_pending) or set(session.fs) != set(initial_fs()):
         return None
     return script
 
@@ -1223,7 +1226,8 @@ def _compact_output(res: dict[str, Any]) -> str:
     return json.dumps(res, ensure_ascii=False)
 
 
-def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> dict[str, Any]:
+def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
+                   replay: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     def send_event(etype: str, payload: dict[str, Any]) -> None:
         if emit:
             emit(etype, payload)
@@ -1246,7 +1250,11 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None) -> di
         used_model = ""
         last_read_path = ""
         last_read_content = ""
-        replay_script: list[dict[str, Any]] | None = None
+        # 전체 하루 한도가 찼을 때는 AI를 부르지 않고 녹화한 판단으로만 보여 준다(비용 0).
+        replay_script: list[dict[str, Any]] | None = replay
+        if replay is not None:
+            used_model = "오늘 한도 소진 · 미리 받아 둔 판단"
+            sys.stderr.write(f"[replay] 전체 한도 소진 -> 녹화 답: {user_text[:40]}\n")
 
         for round_idx in range(1, 7):
             step_id = f"llm_{round_idx}"
@@ -1537,11 +1545,13 @@ class DemoHandler(BaseHTTPRequestHandler):
             ip = (self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For") or ip).split(",")[0].strip()
         return ip[:64]
 
-    def _gate(self) -> str | None:
-        """하루 한도를 확인한다. 통과하면 None, 막히면 응답을 보낸 뒤 사유."""
+    def _gate(self, sess: "DemoSession | None" = None, text: str = "") -> str | None:
+        """하루 한도를 확인한다. 통과하면 None, 녹화 답으로 이어 가면 "replay", 막히면 응답을 보낸 뒤 사유."""
         # 로그인 없이 하루 한도(화면별·접속 주소별·전체)로만 막는다.
         sid = (self.headers.get("X-Session-Id") or "").strip()[:64] or None
         reason = take_command_quota(self._client_ip(), sid)
+        if reason == GLOBAL_FULL_MSG and sess is not None and replay_for(sess, text, ignore_pending=True):
+            return "replay"  # 전체 한도가 차도 예시 명령은 AI 호출 없이 녹화 답으로 보여 준다
         if reason:
             self._send_json({"error": reason, "quota": True}, status=429)
             return "quota"
@@ -1663,11 +1673,12 @@ class DemoHandler(BaseHTTPRequestHandler):
             if reject_reason:
                 self._send_json({"error": reject_reason}, status=429)
                 return
-            if self._gate():
+            gate = self._gate(sess, text)
+            if gate and gate != "replay":
                 sess.cancel_turn()
                 return
             try:
-                res = run_agent_turn(sess, text)
+                res = run_agent_turn(sess, text, replay=replay_for(sess, text, ignore_pending=True) if gate else None)
                 self._send_json(res)
             except Exception as e:
                 msg, status = user_error(e)
@@ -1689,9 +1700,11 @@ class DemoHandler(BaseHTTPRequestHandler):
             if reject_reason:
                 self._send_json({"error": reject_reason}, status=429)
                 return
-            if self._gate():
+            gate = self._gate(sess, text)
+            if gate and gate != "replay":
                 sess.cancel_turn()
                 return
+            replay = replay_for(sess, text, ignore_pending=True) if gate else None
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
@@ -1704,7 +1717,7 @@ class DemoHandler(BaseHTTPRequestHandler):
                 self.wfile.flush()
 
             try:
-                run_agent_turn(sess, text, emit=emit)
+                run_agent_turn(sess, text, emit=emit, replay=replay)
             except Exception as e:
                 try:
                     emit("error", {"error": user_error(e)[0]})
