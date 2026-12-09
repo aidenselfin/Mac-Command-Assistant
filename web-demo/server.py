@@ -984,6 +984,9 @@ TOOLS = [
     },
 ]
 
+# 종류·확장자 목록 요청('txt 파일만 보여줘'): 파일 원문 대신 AI가 만든 목록을 보여 준다. '회의록_12월.txt 보여줘'의 .txt는 제외.
+SHOW_LIST_RE = r"(목록|리스트|파일만|종류|확장자|(?<![.\w])(txt|pdf|png|jpe?g|dmg|hwp|docx?|pptx?|xlsx?)(?!\w)|텍스트\s*파일|이미지|사진|문서\s*파일)"
+
 SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험판 에이전트다.
 허용된 작업 폴더는 오직 `/Downloads` 와 그 하위 폴더뿐이다.
 
@@ -1003,7 +1006,8 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 13. '점심 뭐 먹었어?', '카페에서 얼마 썼어?'처럼 사용자 자신의 일을 물으면 관련 파일(영수증·회의록 등)을 read_file로 읽고 그 내용으로 답한다.
 14. 두 파일을 비교하라고 하면 날짜만 말하지 말고 각 파일에만 있는 구체적인 항목을 짚는다.
 15. 찾는 말(예: 보고서, 발표, 영수증)이 파일 이름에 없으면 "없다"고 답하기 전에 `search_files`로 본문까지 찾아 보고, 본문에 나오는 파일을 알려 준다. 정말 아무 데도 없을 때만 없다고 한다.
-16. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
+16. 'txt 파일만 보여줘', '텍스트 파일 전부 보여줘', '이미지 파일 보여줘'처럼 종류·확장자로 물으면 파일을 읽지 말고 아래 목록에서 골라 '- 이름 (크기)' 목록으로 답한다.
+17. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
 
 MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_file", "rename_file", "create_directory"}
 
@@ -1266,6 +1270,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
         used_model = ""
         last_read_path = ""
         last_read_content = ""
+        read_docs: dict[str, str] = {}  # 읽은 파일 원문(읽은 순서): '영수증 다 보여줘'면 전부, 목록 요청이면 AI 답 그대로
         # 전체 하루 한도가 찼을 때는 AI를 부르지 않고 녹화한 판단으로만 보여 준다(비용 0).
         replay_script: list[dict[str, Any]] | None = replay
         if replay is not None:
@@ -1450,6 +1455,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                             touched_files.append(res["path"])
                             last_read_path = str(res["path"])
                             last_read_content = str(res.get("content") or "")
+                            read_docs[last_read_path] = last_read_content
                         elif fn == "get_recent_files":
                             for f in res.get("files") or []:
                                 if f.get("path"):
@@ -1481,11 +1487,18 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                 reply_text = f"실행 전에 확인이 필요합니다: {pending_created['summary']}"
                 break
 
-        # '열어줘·보여줘'는 AI가 원문을 옮겨 적다 글자를 바꾸는 일이 있어(예: 59/60→59/중단) 코드가 원문을 그대로 보여 준다.
-        if (last_read_path and not session.pending and not blocked_any
+        # '열어줘·보여줘'는 AI가 원문을 옮겨 적다 글자를 바꾸는 일이 있어(예: 59/60→59/중단, 13,500→13, 500) 코드가 원문을 그대로 보여 준다.
+        # 'txt 파일만 보여줘'·'텍스트 파일 전부 보여줘'처럼 종류별 목록을 물으면 AI 답(목록)을 그대로 둔다.
+        if (read_docs and not session.pending and not blocked_any
                 and re.search(r"(열어|보여|펼쳐|내용)", user_text)
-                and not re.search(r"(요약|정리|비교|차이|합계|얼마|몇|찾아|뭐야|있어)", user_text)):
-            reply_text = f"{posixpath.basename(last_read_path)} 내용입니다.\n\n{last_read_content.strip()}"
+                and not re.search(r"(요약|정리|비교|차이|합계|얼마|몇|찾아|뭐야|있어)", user_text)
+                and not re.search(SHOW_LIST_RE, user_text, re.I)):
+            shown = list(read_docs.items())[:4]
+            parts = [f"{posixpath.basename(path)} 내용입니다.\n\n{body.strip()}" for path, body in shown]
+            reply_text = "\n\n".join(parts)
+        if not reply_text and read_docs:
+            # 도구만 돌다 답 없이 끝나면 '처리를 완료했습니다' 대신 읽은 파일 이름이라도 보여 준다.
+            reply_text = "읽은 파일입니다.\n" + "\n".join(f"- {posixpath.basename(path)}" for path in read_docs)
         if not reply_text:
             reply_text = "처리를 완료했습니다."
 
