@@ -1012,6 +1012,21 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_file", "rename_file", "create_directory"}
 
 
+# '이번 주 지출 알려줘'에 AI가 주 범위를 매번 다르게 지어냈다(11-29~12-01·12-01~12-07, 실측 3/4 틀림).
+# 오늘·이번 주(월~일)·지난주·이번 달을 한국 시간으로 계산해 지침에 붙인다.
+# 늘 붙이면 '아메리카노 한 잔에 얼마야?'가 영수증을 안 읽고 일반 가격을 답했다(8/8). 기간 말이 있을 때만 붙인다.
+PERIOD_RE = r"(이번|지난|저번|다음)\s*(주|달)|이번\s*월|지난\s*월|오늘|어제|그저께|this\s+(week|month)|last\s+(week|month)|today|yesterday"
+def _date_context() -> str:
+    from datetime import timedelta, timezone
+    today = datetime.now(timezone(timedelta(hours=9))).date()
+    wd = "월화수목금토일"
+    mon = today - timedelta(days=today.weekday())
+    f = lambda d: f"{d.isoformat()}({wd[d.weekday()]})"
+    return (f"[오늘 날짜(한국 시간)] {f(today)}. 이번 주 {f(mon)}~{f(mon + timedelta(days=6))}, "
+            f"지난주 {f(mon - timedelta(days=7))}~{f(mon - timedelta(days=1))}, 이번 달 {today.year}년 {today.month}월. "
+            "'이번 주·지난주·이번 달'처럼 기간을 물으면 이 범위 안 날짜의 파일만 센다.")
+
+
 def _post_chat(base: str, key: str, model: str, messages: list[dict[str, Any]], timeout: float, extra: dict[str, Any] | None = None) -> dict[str, Any]:
     url = f"{base.rstrip('/')}/chat/completions"
     payload: dict[str, Any] = {
@@ -1726,6 +1741,8 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
         session.pending = None
         session.last_changed_paths = []
         system_content = f"{SYSTEM_PROMPT}\n\n[현재 /Downloads 파일 목록]\n{session.format_fs_summary()}"
+        if re.search(PERIOD_RE, user_text, re.I):
+            system_content += "\n\n" + _date_context()
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
         for h in session.history[-6:]:
             messages.append({"role": h["role"], "content": h["content"]})
