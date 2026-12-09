@@ -1052,7 +1052,7 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
   <div class="pop-header">
     <div class="pop-title">
       <span>Symbio 백그라운드 실행 중</span>
-      <span class="kbd">오른쪽 ⌥</span>
+      <span class="kbd">오른쪽 Option</span>
     </div>
     <div class="pop-sub" id="modelLabel">연결 확인 중…</div>
   </div>
@@ -1061,7 +1061,7 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
       <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
       <span>최근 파일 칩 띄우기</span>
     </span>
-    <span class="kbd">⌘⇧R</span>
+    <span class="kbd">Cmd+Shift+R</span>
   </button>
   <button type="button" class="pop-row" id="popHistoryBtn">
     <span class="pop-row-left">
@@ -1092,10 +1092,10 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
         <span class="viz-hint">실제 앱에서는 창을 열지 않고 백그라운드에서 변경됩니다</span>
       </div>
       <div class="viz-tools">
-        <button type="button" class="viz-btn" id="recentChipsBtn" title="macOS 앱에서는 ⌘⇧R 단축키로 오른쪽 아래에 칩을 띄웁니다">
+        <button type="button" class="viz-btn" id="recentChipsBtn" title="macOS 앱에서는 Cmd+Shift+R 단축키로 오른쪽 아래에 칩을 띄웁니다">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
           <span>최근 칩</span>
-          <span class="kbd">⌘⇧R</span>
+          <span class="kbd">Cmd+Shift+R</span>
         </button>
         <button type="button" class="viz-btn" id="historyBtn" title="지금까지 실행한 Symbio 명령 기록">
           <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
@@ -1189,9 +1189,9 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
   </div>
 
   <form class="input-chip" id="chatForm">
-    <button type="button" class="mic-btn" id="micBtn" title="음성 입력 (macOS 앱에서는 오른쪽 ⌥)">
+    <button type="button" class="mic-btn" id="micBtn" title="음성 입력 (macOS 앱에서는 오른쪽 Option)">
       <svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-      <span class="kbd">⌥</span>
+      <span class="kbd">Opt</span>
     </button>
     <input
       type="text"
@@ -1209,7 +1209,7 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
 <!-- ===== BOTTOM-RIGHT STACK (Native Symbio FileBox: individual 350×44 draggable chips) ===== -->
 <aside class="br-filebox" id="fileBox" aria-label="오른쪽 아래 파일 드래그 칩">
   <div class="filebox-meta">
-    <span id="fileBoxTitle">최근 파일 칩 · ⌘⇧R</span>
+    <span id="fileBoxTitle">최근 파일 칩 · Cmd+Shift+R</span>
     <button type="button" class="filebox-clear" id="fileBoxClear">모두 닫기</button>
   </div>
   <div class="filebox-stack" id="fileBoxStack"></div>
@@ -1549,7 +1549,7 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
         showToast("표시할 최근 파일이 없습니다.");
         return;
       }
-      renderFileBox("최근 파일 칩 · ⌘⇧R", res.chips);
+      renderFileBox("최근 파일 칩 · Cmd+Shift+R", res.chips);
     } catch (err) {
       showToast(`불러오기 실패: ${err.message}`);
     }
