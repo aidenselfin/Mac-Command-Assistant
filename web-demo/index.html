@@ -759,7 +759,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   .quick-pill { display: inline-flex; align-items: center; gap: 4px; }
   .pill-ico { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .quick-pill:hover { background: #fff; transform: translateY(-1px); }
-  body.is-busy .quick-pill { opacity: .5; }
+  body.is-busy .quick-pill, body.is-busy .send-btn { opacity: .5; }
 
   .input-chip {
     height: var(--chip-h);
@@ -1785,14 +1785,18 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
 
   let turnStarted = false;
   let lastTurnEndAt = 0;
-  async function sendMessage(text) {
+  let queuedText = null;
+  async function sendMessage(text, fromInput = false) {
     if (!text.trim()) return;
-    // 처리 중 예시·전송을 조용히 무시하면 관객이 '안 눌린다'고 느낀다 → 이유를 짧게 알린다.
-    if (busy) { showToast("앞 명령을 처리하고 있어요. 끝나면 다시 눌러 주세요."); return; }
+    if (busy) {
+      // 입력창·음성으로 친 명령은 버리지 않고 앞 명령이 끝나면 이어서 보낸다(다시 칠 필요 없게).
+      if (fromInput) { queuedText = text.trim(); showToast("앞 명령이 끝나면 이어서 보낼게요."); return; }
+      // 처리 중 예시를 조용히 무시하면 관객이 '안 눌린다'고 느낀다 → 이유를 짧게 알린다.
+      showToast("앞 명령을 처리하고 있어요. 끝나면 다시 눌러 주세요."); return;
+    }
     busy = true;
     document.body.classList.add("is-busy");
     turnStarted = true;
-    sendBtn.disabled = true;
     // 서버 연타 방지(직전 명령 끝 1초)에 걸리면 승인 칩이 지워지고 오류만 남는다 → 남은 시간만큼 기다렸다 보낸다.
     const gap = 1150 - (performance.now() - lastTurnEndAt);
     if (lastTurnEndAt && gap > 0) await new Promise((r) => setTimeout(r, gap));
@@ -1866,8 +1870,12 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       lastTurnEndAt = performance.now();
       busy = false;
       document.body.classList.remove("is-busy");
-      sendBtn.disabled = false;
-      if (!isTouch) chatInput.focus(); // 휴대폰에서 다시 포커스하면 키보드가 올라와 결과를 가린다
+      if (queuedText) {
+        // 대기 뒤에 입력창을 더 고쳤으면 그 글을 보낸다.
+        const q = chatInput.value.trim() || queuedText;
+        queuedText = null;
+        setTimeout(() => sendMessage(q), 0);
+      } else if (!isTouch) chatInput.focus(); // 휴대폰에서 다시 포커스하면 키보드가 올라와 결과를 가린다
     }
   }
 
@@ -1910,7 +1918,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   // Event bindings
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    sendMessage(chatInput.value);
+    sendMessage(chatInput.value, true);
   });
 
   document.querySelectorAll(".quick-pill").forEach(btn => {
@@ -2003,7 +2011,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     rec.onresult = (ev) => {
       const transcript = ev.results[0][0].transcript;
       chatInput.value = transcript;
-      sendMessage(transcript);
+      sendMessage(transcript, true);
     };
     rec.onend = () => { listening = false; micBtn.classList.remove("recording"); };
     rec.onerror = (ev) => {
