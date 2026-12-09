@@ -1537,6 +1537,10 @@ class _DiscardWriter:
     def flush(self) -> None: pass
 
 
+_inflight = 0
+_inflight_lock = threading.Lock()
+
+
 class DemoHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         # 간결한 접속 로그
@@ -1652,7 +1656,7 @@ class DemoHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/health":
-            self._send_json({"ok": True, "model": GROQ_MODEL if _provider_mode == "groq" else (load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL)})
+            self._send_json({"ok": True, "inflight": _inflight, "model": GROQ_MODEL if _provider_mode == "groq" else (load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL)})
             return
 
         self.send_error(HTTPStatus.NOT_FOUND)
@@ -1674,6 +1678,17 @@ class DemoHandler(BaseHTTPRequestHandler):
                 self._real_wfile = None
 
     def do_POST(self) -> None:
+        # 진행 중 요청 수: deploy.sh가 이 값이 0이 될 때까지 기다렸다 재시작해 관객 스트림을 끊지 않는다.
+        global _inflight
+        with _inflight_lock:
+            _inflight += 1
+        try:
+            self._do_post()
+        finally:
+            with _inflight_lock:
+                _inflight -= 1
+
+    def _do_post(self) -> None:
         sess = self._session()
         try:
             body = self._read_json()
