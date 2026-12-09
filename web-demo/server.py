@@ -1271,6 +1271,20 @@ def cancel_by_command(session: "DemoSession", user_text: str) -> bool:
     return session.pending is not None and 0 < len(t) <= 12 and bool(PENDING_CANCEL_RE.fullmatch(t))
 
 
+# 승인 칩이 떠 있을 때 '응'·'네 지워줘'·'승인'·'yes'만 치면 AI가 같은 제안을 다시 만드느라 2~3초 걸렸다(실측).
+# 글 승인으로 바로 실행하지는 않고, 코드가 기존 제안을 그대로 다시 보여 주며 버튼을 누르라고 안내한다.
+PENDING_AFFIRM_RE = re.compile(
+    r"(음|어|아)?(응|웅|어|네|넵|넹|예|그래|좋아|오케이|ㅇㅋ|ㅇㅇ|ok|okay|yes|yeah|yep|sure|승인|확인|진행)*"
+    r"(승인(해|할게|해줘|해주세요|합니다)?|확인|진행(해|시켜)?(줘|주세요|해)?|실행(해)?(줘|주세요)?|해(줘|주세요|요)?|그렇게해(줘|주세요)?"
+    r"|지워(줘|주세요|라)?|삭제(해)?(줘|주세요)?|정리(해)?(줘|주세요)?|옮겨(줘|주세요)?|바꿔(줘|주세요)?|고고|ㄱㄱ|go|doit|approve|confirm"
+    r"|응|웅|네|넵|넹|예|그래|좋아|오케이|ㅇㅋ|ㅇㅇ|ok|okay|yes|yeah|yep|sure)(요)?")
+
+
+def affirm_by_command(session: "DemoSession", user_text: str) -> bool:
+    t = re.sub(r"[\s.,!?~…·'\"]+", "", user_text.strip().lower())
+    return session.pending is not None and 0 < len(t) <= 12 and bool(PENDING_AFFIRM_RE.fullmatch(t))
+
+
 # 직전 답의 '- 이름 (크기)' 목록에서 파일 경로를 뽑는다. '회의록_12월 (1).txt (294B)'처럼 이름에 괄호가 있어도 크기 괄호까지 본다.
 LIST_LINE_RE = re.compile(r"^\s*[-•]\s*(.+?)\s*\(\s*\d[\d.,]*\s*(?:B|KB|MB|GB)\b", re.M)
 
@@ -1516,6 +1530,25 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                 "steps": [step_obj], "summary_line": "승인 대기 작업 취소함",
                 "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
                 "used_model": "AI 호출 없음 · 바로 취소", "pending": None, "result_chips": [],
+                "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
+                "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
+            }
+            send_event("done", result)
+            return result
+        if affirm_by_command(session, user_text):
+            pend = session.pending
+            reply_text = "아직 실행 전이에요. 아래 [승인하고 실행] 버튼을 눌러야 실행돼요."
+            step_obj = {"id": "tool_affirm", "kind": "tool", "tool": "approval_hint", "title": "승인 대기 중 · 버튼 안내",
+                        "subtitle": "AI 호출 없이 바로", "status": "approval_required",
+                        "detail": f"대기 중 제안: {pend.get('summary') or ''}"}
+            send_event("step_start", {**step_obj, "status": "running"})
+            send_event("step_done", step_obj)
+            result = {
+                "reply": reply_text, "trace": [{"tool": "approval_hint", "args": {}, "status": "approval_required",
+                                                "detail": str(pend.get("summary") or "")}],
+                "steps": [step_obj], "summary_line": "승인 버튼 대기",
+                "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
+                "used_model": "AI 호출 없음 · 승인 버튼 안내", "pending": pend, "result_chips": [],
                 "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
                 "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
             }
