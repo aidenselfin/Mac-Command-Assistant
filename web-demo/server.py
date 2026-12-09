@@ -1297,6 +1297,46 @@ def deictic_content_targets(session: "DemoSession", user_text: str) -> list[str]
     return last_list_paths(session)
 
 
+# '12월 회의록 찾아줘'·'회의록 좀 찾아 줘'는 AI가 목록 대신 파일 하나를 읽어 원문을 보여 주거나(실측 3/4),
+# '어디 있어?'에 크기를 빼 '- 이름 (크기)' 목록이 깨졌다(뒤의 '그거 ~해줘'가 일부만 잡음).
+# 이름으로 찾는 짧은 명령이면 이름에 그 말이 모두 들어간 파일을 코드가 '- 이름 (크기)' 목록으로 답한다.
+FIND_CMD_RE = re.compile(r"(찾아|찾기|어디\s*있|어딨|어디야|있어|있나|있니|있는지|있을까)")
+FIND_SKIP_RE = re.compile(r"(요약|열어|보여|읽어|지워|삭제|옮겨|이동|정리|내용|합쳐|합계|비교|차이|얼마|몇|뭐라|말고|바꿔|복사|그거|그것|이거|본문|안에|들어간|나오는|적힌|쓰인|중복)")
+FIND_STOP = {"찾아줘", "찾아", "찾아봐", "찾아봐줘", "찾아주세요", "찾기", "줘", "좀", "파일", "파일들", "어디", "어디에", "어디야",
+             "있어", "있어요", "있나", "있나요", "있니", "있는지", "있을까", "알려줘", "다", "전부", "모두", "내", "나", "혹시",
+             "주세요", "줄래", "거", "것", "어딨어", "어딨지", "있지", "들", "그", "같은"}
+
+
+def find_by_name_paths(session: "DemoSession", user_text: str) -> list[str]:
+    t = user_text.strip()
+    if session.pending is not None or len(t) > 30 or not FIND_CMD_RE.search(t) or FIND_SKIP_RE.search(t):
+        return []
+    words = []
+    for w in re.findall(r"[가-힣A-Za-z0-9_]+", t):
+        if w in FIND_STOP:
+            continue
+        w = re.sub(r"(을|를|은|는|이|가|도|들|파일)$", "", w) if len(w) > 2 else w
+        if w and w not in FIND_STOP:
+            words.append(w.lower())
+    if not words:
+        return []
+    hits = [p for p, m in session.fs.items()
+            if m["type"] == "file" and all(w in posixpath.basename(p).lower() for w in words)]
+    def key(p: str) -> tuple[str, bool, str]:
+        base = re.sub(r" \(\d+\)(?=\.[^./]+$)", "", p)
+        return (base, p != base, p)  # 원본 바로 뒤에 사본
+    return sorted(hits, key=key)
+
+
+def find_list_reply(session: "DemoSession", paths: list[str]) -> str:
+    lines = [f"{len(paths)}개 찾았어요."]
+    for p in paths:
+        base = re.sub(r" \(\d+\)(?=\.[^./]+$)", "", p)
+        dup = "  (중복 사본)" if base != p and base in session.fs else ""
+        lines.append(f"- {posixpath.basename(p)} ({format_size(file_size_bytes(session.fs[p]))}){dup}")
+    return "\n".join(lines)
+
+
 def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                    replay: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     def send_event(etype: str, payload: dict[str, Any]) -> None:
@@ -1623,6 +1663,11 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
             shown = list(read_docs.items())[:4]
             parts = [f"{posixpath.basename(path)} 내용입니다.\n\n{body.strip()}" for path, body in shown]
             reply_text = "\n\n".join(parts)
+        if not session.pending and not blocked_any:
+            found = find_by_name_paths(session, user_text)
+            listed = {m.group(1).strip() for m in LIST_LINE_RE.finditer(reply_text or "")}
+            if found and listed != {posixpath.basename(p) for p in found}:
+                reply_text = find_list_reply(session, found)
         if not reply_text and read_docs:
             # 도구만 돌다 답 없이 끝나면 '처리를 완료했습니다' 대신 읽은 파일 이름이라도 보여 준다.
             reply_text = "읽은 파일입니다.\n" + "\n".join(f"- {posixpath.basename(path)}" for path in read_docs)
