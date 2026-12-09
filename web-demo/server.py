@@ -1001,7 +1001,7 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 8. 화면은 글자를 그대로 보여 주므로 마크다운(**굵게**, 코드 블록, 표, 제목 #)을 쓰지 않는다. 목록이 필요하면 줄마다 '- '로 시작한다.
 9. 이 웹 체험판에는 파일 열기(앱으로 띄우기)와 형식 변환(hwp→pdf 등)이 없다. '열어줘'·'보여줘'는 read_file로 읽기만 하면 화면에 원문이 그대로 나가니 답은 짧게 한다. 형식 변환 요청이면 "형식 변환은 Mac 앱에서만 되고 이 체험판에는 없어요"라고 알린다.
 10. 무엇을 할 수 있냐고 물으면 "다운로드 폴더의 파일을 찾고, 읽고 요약하고, 옮기고, 정리하고, 지울 수 있어요. 바꾸는 작업은 승인 뒤에 실행하고 되돌릴 수 있어요."처럼 사용자 입장에서 답한다. 내부 규칙·도구 이름은 말하지 않는다.
-11. 되돌려 달라는 요청이면 "화면의 '되돌리기' 버튼을 누르면 바로 복원돼요"라고 안내한다. 대화 기록의 [사용자가 승인함] 같은 줄은 실제로 일어난 일이다.
+11. 되돌려 달라는 요청이 여기까지 왔으면(되돌릴 작업이 없거나 질문인 경우) 화면 위 '실행 취소' 버튼을 누르거나 "방금 거 되돌려"라고 치면 복원된다고 안내한다. 대화 기록의 [사용자가 승인함] 같은 줄은 실제로 일어난 일이다.
 12. 어떤 AI 모델이냐고 물으면 "Symbio는 OpenAI의 공개 모델 gpt-oss(평소 120b, 붐비면 20b)를 Groq 서버로 불러 쓰고, 실행은 코드의 안전 장치가 맡아요"처럼 사실대로 답한다.
 13. '점심 뭐 먹었어?', '카페에서 얼마 썼어?'처럼 사용자 자신의 일을 물으면 관련 파일(영수증·회의록 등)을 read_file로 읽고 그 내용으로 답한다.
 14. 두 파일을 비교하라고 하면 날짜만 말하지 말고 각 파일에만 있는 구체적인 항목을 짚는다.
@@ -1246,6 +1246,18 @@ def _compact_output(res: dict[str, Any]) -> str:
     return json.dumps(res, ensure_ascii=False)
 
 
+# '방금 거 되돌려'·'원래대로 해줘'는 AI를 거치지 않고 바로 되돌린다(전엔 '버튼을 누르세요'만 답함).
+# 되돌릴 게 없으면 그렇다고 바로 답한다. 짧은 명령일 때만, 질문·부정('어떻게 되돌려?'·'되돌리지 말고')과 승인 대기 중('취소해줘'=이번 제안 취소)은 AI에 넘긴다.
+UNDO_CMD_RE = re.compile(r"(되돌려|되돌리|원래\s*대로|원상\s*복구|복구\s*해|복원\s*해|다시\s*살려|살려\s*줘|실행\s*취소|취소\s*해|undo)", re.I)
+UNDO_SKIP_RE = re.compile(r"(\?|어떻게|뭐야|뭔가요|왜|할\s*수|되나|되니|돼요|버튼|말고|지\s*마|않|안\s*해)")
+
+
+def undo_by_command(session: "DemoSession", user_text: str) -> bool:
+    t = user_text.strip()
+    return (len(t) <= 30 and session.pending is None
+            and bool(UNDO_CMD_RE.search(t)) and not UNDO_SKIP_RE.search(t))
+
+
 def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                    replay: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     def send_event(etype: str, payload: dict[str, Any]) -> None:
@@ -1254,6 +1266,26 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
 
     started_all = time.time()
     with session.lock:
+        if undo_by_command(session, user_text):
+            label = session.undo_stack[-1]["label"] if session.undo_stack else "되돌릴 작업 없음"
+            step_obj = {"id": "tool_undo", "kind": "tool", "tool": "undo", "title": f"되돌리기 · {label}",
+                        "subtitle": "AI 호출 없이 바로 실행", "status": "auto_ok", "detail": f"입력: {user_text}"}
+            send_event("step_start", {**step_obj, "status": "running"})
+            res = session.undo()
+            reply_text = str(res.get("message") or res.get("error") or "")
+            send_event("step_done", step_obj)
+            session.history.append({"role": "user", "content": user_text})
+            session.history.append({"role": "assistant", "content": reply_text})
+            result = {
+                "reply": reply_text, "trace": [{"tool": "undo", "args": {}, "status": "auto_ok", "detail": reply_text}],
+                "steps": [step_obj], "summary_line": "되돌리기 1회 수행함",
+                "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
+                "used_model": "AI 호출 없음 · 바로 되돌림", "pending": None, "result_chips": [],
+                "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
+                "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
+            }
+            send_event("done", result)
+            return result
         session.pending = None
         session.last_changed_paths = []
         system_content = f"{SYSTEM_PROMPT}\n\n[현재 /Downloads 파일 목록]\n{session.format_fs_summary()}"
