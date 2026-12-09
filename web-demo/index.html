@@ -1268,7 +1268,11 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       class="command-input"
       id="chatInput"
       placeholder="예: 영수증 다 합치면 얼마야?"
+      aria-label="명령 입력"
       autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      enterkeyhint="send"
     />
     <span class="char-count" id="charCount" aria-live="polite"></span>
     <button type="submit" class="send-btn" id="sendBtn" title="실행 (Enter)">
