@@ -37,7 +37,7 @@ EXAMPLES = [
 FIXES = {
     "service": "systemctl --user restart symbio-demo  (30초 뒤 이 점검을 다시 돌린다)",
     "local": "systemctl --user restart symbio-demo",
-    "tunnel": "터널만 새로: pkill -f -- '--url http://127.0.0.1:8790'  (30초 뒤 다시 점검, QR은 IP라 그대로)",
+    "tunnel": "터널만 새로: pkill -f '^/.*cloudflared tunnel .*--url http://127.0.0.1:8790'  (30초 뒤 다시 점검, QR은 IP라 그대로)",
     "qr": "QR 주소가 서버 IP:8790인지, 방화벽(8790) 열림 확인",
     "example": "data/server.log 끝부분 확인(AI 키·한도), 계속 실패하면 서비스 재시작",
     "quota": "한도 늘리기: symbio-demo.service에 DEMO_LIMIT_GLOBAL 등 올리고 재시작",
@@ -85,7 +85,7 @@ def server_limits() -> dict[str, int]:
         m = re.search(rf'"{k}",\s*"(\d+)"', src)
         names[k] = int(m.group(1)) if m else 0
     try:
-        pids = subprocess.run(["pgrep", "-f", f"server.py .*--port {PORT}"], capture_output=True, text=True).stdout.split()
+        pids = subprocess.run(["pgrep", "-f", f"^python3 server\\.py .*--port {PORT}"], capture_output=True, text=True).stdout.split()
         for pid in pids:
             env = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
             for item in env:
