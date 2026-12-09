@@ -1308,17 +1308,23 @@ FIND_STOP = {"찾아줘", "찾아", "찾아봐", "찾아봐줘", "찾아주세�
              "주세요", "줄래", "거", "것", "어딨어", "어딨지", "있지", "들", "그", "같은"}
 
 
-def find_by_name_paths(session: "DemoSession", user_text: str) -> list[str]:
-    t = user_text.strip()
-    if session.pending is not None or len(t) > 30 or not FIND_CMD_RE.search(t) or FIND_SKIP_RE.search(t):
-        return []
+def find_name_words(t: str) -> list[str]:
+    """찾기 명령에서 이름에 맞춰 볼 말만 남긴다('회의록이 있나요?' → ['회의록']). 영문 한 글자('a 있어?')는 뺀다."""
     words = []
     for w in re.findall(r"[가-힣A-Za-z0-9_]+", t):
         if w in FIND_STOP:
             continue
         w = re.sub(r"(을|를|은|는|이|가|도|들|파일)$", "", w) if len(w) > 2 else w
-        if w and w not in FIND_STOP:
-            words.append(w.lower())
+        if w and w not in FIND_STOP and not re.fullmatch(r"[A-Za-z0-9]", w):
+            words.append(w)
+    return words
+
+
+def find_by_name_paths(session: "DemoSession", user_text: str) -> list[str]:
+    t = user_text.strip()
+    if session.pending is not None or len(t) > 30 or not FIND_CMD_RE.search(t) or FIND_SKIP_RE.search(t):
+        return []
+    words = [w.lower() for w in find_name_words(t)]
     if not words:
         return []
     hits = [p for p, m in session.fs.items()
@@ -1473,7 +1479,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
             found = find_by_name_paths(session, user_text)
             used = "AI 호출 없음 · 이름으로 찾기"
             if found:
-                words = " ".join(w for w in re.findall(r"[가-힣A-Za-z0-9_]+", user_text) if w not in FIND_STOP)[:30]
+                words = " ".join(find_name_words(user_text))[:30]
                 step_obj = {"id": "tool_find", "kind": "tool", "tool": "search_files", "title": f"파일 검색 · 이름에 '{words}'",
                             "subtitle": "AI 호출 없이 바로", "status": "auto_ok", "detail": f"{len(found)}개 찾음"}
                 reply_text = find_list_reply(session, found)
