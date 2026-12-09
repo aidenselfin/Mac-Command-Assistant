@@ -42,9 +42,8 @@ SESSION_COOLDOWN_SEC = 1.0
 MAX_MESSAGE_CHARS = 200
 _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
 
-# ===== 외부 공개용 사용량 보호 (이름 로그인 + 하루 한도) =====
+# ===== 외부 공개용 사용량 보호 (로그인 없이 하루 한도만) =====
 # 한도는 환경변수로 바꿀 수 있다. 날짜는 한국 시간 기준으로 0시에 초기화된다.
-LIMIT_PER_NAME = int(os.environ.get("DEMO_LIMIT_PER_NAME", "15"))    # 이름당 하루 명령 수
 LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "1000"))       # 접속 주소당 하루 명령 수(학교 와이파이는 주소 하나를 같이 써서 전체 한도와 같게 둠)
 LIMIT_PER_SESSION = int(os.environ.get("DEMO_LIMIT_PER_SESSION", "60"))  # 한 화면(브라우저)당 하루 명령 수: 같은 와이파이 관객은 안 막고 한 사람이 전체 한도를 다 쓰지 않게
 LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "1000"))  # 전체 하루 명령 수(데모데이 방문자 기준, 비용은 하루 2달러 안팎)
@@ -52,7 +51,6 @@ LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "3000"))     # 전체 �
 DATA_DIR = HERE / "data"
 _usage_lock = threading.Lock()
 _usage: dict[str, Any] = {}
-_tokens: dict[str, str] = {}  # 로그인 토큰 -> 이름
 
 
 def _today() -> str:
@@ -60,22 +58,21 @@ def _today() -> str:
 
 
 def _usage_load() -> None:
-    global _usage, _tokens
+    global _usage
     DATA_DIR.mkdir(exist_ok=True)
     f = DATA_DIR / "usage.json"
     if f.exists():
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
             _usage = d.get("usage", {})
-            _tokens = d.get("tokens", {})
         except Exception:
-            _usage, _tokens = {}, {}
+            _usage = {}
 
 
 def _usage_save() -> None:
     DATA_DIR.mkdir(exist_ok=True)
     tmp = DATA_DIR / "usage.json.tmp"
-    tmp.write_text(json.dumps({"usage": _usage, "tokens": _tokens}, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps({"usage": _usage}, ensure_ascii=False), encoding="utf-8")
     tmp.replace(DATA_DIR / "usage.json")
 
 
@@ -83,42 +80,16 @@ def _day_bucket() -> dict[str, Any]:
     day = _today()
     if _usage.get("day") != day:
         _usage.clear()
-        _usage.update({"day": day, "names": {}, "ips": {}, "cmds": 0, "llm": 0})
+        _usage.update({"day": day, "ips": {}, "cmds": 0, "llm": 0})
     return _usage
 
 
-def valid_name(raw: str) -> str | None:
-    name = " ".join((raw or "").split())[:20]
-    if len(name) < 2 or any(c in name for c in "<>\"'`{}\\/"):
-        return None
-    return name
-
-
-def login(raw_name: str) -> tuple[str | None, str | None]:
-    name = valid_name(raw_name)
-    if not name:
-        return None, "이름을 2~20자로 입력해 주세요."
-    token = uuid.uuid4().hex
-    with _usage_lock:
-        _tokens[token] = name
-        _usage_save()
-        with open(DATA_DIR / "logins.log", "a", encoding="utf-8") as lf:
-            lf.write(f"{datetime.now().isoformat(timespec='seconds')}\t{name}\n")
-    return token, None
-
-
-def name_for(token: str) -> str | None:
-    return _tokens.get((token or "").strip())
-
-
-def take_command_quota(name: str | None, ip: str, sid: str | None = None) -> str | None:
+def take_command_quota(ip: str, sid: str | None = None) -> str | None:
     """명령 1건을 쓸 수 있으면 None, 한도를 넘으면 안내 문구."""
     with _usage_lock:
         b = _day_bucket()
         if b["cmds"] >= LIMIT_GLOBAL_CMDS or b["llm"] >= LIMIT_GLOBAL_LLM:
             return "오늘 체험 한도가 모두 찼어요. 내일 다시 써 주세요."
-        if name and b["names"].get(name, 0) >= LIMIT_PER_NAME:
-            return f"한 사람당 하루 {LIMIT_PER_NAME}번까지 체험할 수 있어요."
         sids = b.setdefault("sids", {})
         if sid and sids.get(sid, 0) >= LIMIT_PER_SESSION:
             return f"한 사람당 하루 {LIMIT_PER_SESSION}번까지 체험할 수 있어요. 다른 분께도 기회를 나눠 주세요!"
@@ -127,17 +98,9 @@ def take_command_quota(name: str | None, ip: str, sid: str | None = None) -> str
         b["cmds"] += 1
         if sid:
             sids[sid] = sids.get(sid, 0) + 1
-        if name:
-            b["names"][name] = b["names"].get(name, 0) + 1
         b["ips"][ip] = b["ips"].get(ip, 0) + 1
         _usage_save()
         return None
-
-
-def remaining_for(name: str) -> int:
-    with _usage_lock:
-        b = _day_bucket()
-        return max(0, LIMIT_PER_NAME - b["names"].get(name, 0))
 
 
 def take_llm_quota() -> bool:
@@ -1496,9 +1459,9 @@ class DemoHandler(BaseHTTPRequestHandler):
 
     def _gate(self) -> str | None:
         """하루 한도를 확인한다. 통과하면 None, 막히면 응답을 보낸 뒤 사유."""
-        # 이름 로그인 없이 하루 한도(접속 주소별·전체)로만 막는다.
+        # 로그인 없이 하루 한도(화면별·접속 주소별·전체)로만 막는다.
         sid = (self.headers.get("X-Session-Id") or "").strip()[:64] or None
-        reason = take_command_quota(None, self._client_ip(), sid)
+        reason = take_command_quota(self._client_ip(), sid)
         if reason:
             self._send_json({"error": reason, "quota": True}, status=429)
             return "quota"
@@ -1555,11 +1518,6 @@ class DemoHandler(BaseHTTPRequestHandler):
                 })
             return
 
-        if self.path == "/api/me":
-            name = name_for(self.headers.get("X-Demo-Token", ""))
-            self._send_json({"name": name, "remaining": remaining_for(name) if name else 0, "limit": LIMIT_PER_NAME})
-            return
-
         if self.path == "/api/health":
             self._send_json({"ok": True, "model": GROQ_MODEL if _provider_mode == "groq" else (load_qwen_env().get("SCHOOL_QWEN_MODEL") or DEFAULT_MODEL)})
             return
@@ -1567,18 +1525,6 @@ class DemoHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
-        if self.path == "/api/login":
-            try:
-                body = self._read_json()
-            except Exception:
-                body = {}
-            token, err = login(str(body.get("name", "")))
-            if err:
-                self._send_json({"error": err}, status=400)
-            else:
-                name = name_for(token) or ""
-                self._send_json({"token": token, "name": name, "remaining": remaining_for(name), "limit": LIMIT_PER_NAME})
-            return
         sess = self._session()
         try:
             body = self._read_json()
