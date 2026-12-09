@@ -2052,6 +2052,14 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                         reply_text = "\n\n".join(shown + [reply_text])
                 break
 
+        # '12월 회의록 보여줘'를 다시 보내면 AI가 파일을 읽지 않고 앞 답을 베껴 'X 내용입니다'로 답해 결과 칩이 비고
+        # '->'가 '→'로 바뀌었다(실측 4/6). 답에 'X 내용입니다'가 있으면 코드가 그 파일을 읽은 것으로 치고 원문·칩을 채운다.
+        if not read_docs and not session.pending and not blocked_any and "내용입니다" in reply_text:
+            cited = [(reply_text.find(f"{posixpath.basename(path)} 내용입니다"), path) for path, meta in session.fs.items()
+                     if meta.get("type") == "file" and isinstance(meta.get("content"), str)]
+            for _, path in sorted(c for c in cited if c[0] >= 0):
+                read_docs[path] = session.fs[path]["content"]
+                touched_files.append(path)
         # '열어줘·보여줘'는 AI가 원문을 옮겨 적다 글자를 바꾸는 일이 있어(예: 59/60→59/중단, 13,500→13, 500) 코드가 원문을 그대로 보여 준다.
         # 'txt 파일만 보여줘'·'텍스트 파일 전부 보여줘'처럼 종류별 목록을 물으면 AI 답(목록)을 그대로 둔다.
         if (read_docs and not session.pending and not blocked_any
