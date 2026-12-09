@@ -577,8 +577,9 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     height: 38px; padding-bottom: 6px; border: none; cursor: pointer;
     background: linear-gradient(to bottom, rgba(255,255,255,0), var(--chip-bg) 70%);
     font: inherit; font-size: 11px; font-weight: 600; color: var(--ink-2);
+    pointer-events: none; /* 흐린 띠 위를 밀어도 답이 밀리게: 누르는 곳은 가운데 알약만 */
   }
-  .hud-more span { padding: 2px 9px; border-radius: 999px; background: rgba(24,24,27,0.07); }
+  .hud-more span { padding: 5px 12px; border-radius: 999px; background: rgba(24,24,27,0.07); pointer-events: auto; }
   .hud-chip.has-more .hud-more { display: flex; }
   @keyframes chipUp {
     from { opacity: 0; transform: translateY(8px) scale(0.985); }
@@ -615,6 +616,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   .hud-body {
     padding: 10px 12px 12px;
     overflow-y: auto;
+    overscroll-behavior: contain; /* 휴대폰에서 답 끝까지 밀어도 화면 전체가 따라 밀리지 않게 */
     display: flex;
     flex-direction: column;
     gap: 8px;
