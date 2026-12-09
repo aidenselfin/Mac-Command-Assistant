@@ -1048,6 +1048,25 @@ def _date_context(fs: dict[str, dict[str, Any]] | None = None, user_text: str = 
     return text + "\n[기간별 파일(수정일 기준, 이 목록을 그대로 쓴다)] " + " / ".join(parts) + tail
 
 
+# '지난주 회의록 보여줘'에 AI가 회의록_11월까지 읽어 코드가 셋 다 보여 줬다(실측 3/3).
+# 기간 말이 하나만 있으면 그 기간의 파일 경로를 돌려준다(없거나 둘 이상이면 None).
+def _period_paths(fs: dict[str, dict[str, Any]], user_text: str) -> set[str] | None:
+    from datetime import timedelta, timezone
+    pats = [("today", r"오늘|today"), ("yday", r"어제|yesterday"), ("tw", r"이번\s*주|this\s+week"),
+            ("lw", r"(지난|저번)\s*주|last\s+week"), ("tm", r"이번\s*(달|월)|this\s+month"),
+            ("lm", r"(지난|저번)\s*(달|월)|last\s+month")]
+    hit = [k for k, r in pats if re.search(r, user_text, re.I)]
+    if len(hit) != 1:
+        return None
+    today = datetime.now(timezone(timedelta(hours=9))).date()
+    mon = today - timedelta(days=today.weekday())
+    first = today.replace(day=1)
+    a, b = {"today": (today, today), "yday": (today - timedelta(days=1),) * 2,
+            "tw": (mon, mon + timedelta(days=6)), "lw": (mon - timedelta(days=7), mon - timedelta(days=1)),
+            "tm": (first, today), "lm": ((first - timedelta(days=1)).replace(day=1), first - timedelta(days=1))}[hit[0]]
+    return {p for p, m in fs.items() if m.get("type") == "file" and a.isoformat() <= m["mtime"][:10] <= b.isoformat()}
+
+
 def _post_chat(base: str, key: str, model: str, messages: list[dict[str, Any]], timeout: float, extra: dict[str, Any] | None = None) -> dict[str, Any]:
     url = f"{base.rstrip('/')}/chat/completions"
     payload: dict[str, Any] = {
@@ -2039,7 +2058,12 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                 and re.search(r"(열어|보여|펼쳐|내용)", user_text)
                 and not re.search(r"(요약|정리|비교|차이|합계|얼마|몇|찾아|뭐야|있어)", user_text)
                 and not re.search(SHOW_LIST_RE, user_text, re.I)):
-            shown = list(read_docs.items())[:4]
+            shown = list(read_docs.items())
+            in_period = _period_paths(session.fs, user_text)
+            if in_period is not None and any(path in in_period for path, _ in shown):
+                shown = [(path, body) for path, body in shown if path in in_period]
+                touched_files = [p for p in touched_files if p in in_period or p not in read_docs]  # 결과 칩도 같은 파일만
+            shown = shown[:4]
             parts = [f"{posixpath.basename(path)} 내용입니다.\n\n{body.strip()}" for path, body in shown]
             reply_text = "\n\n".join(parts)
         if not session.pending and not blocked_any and searches:
