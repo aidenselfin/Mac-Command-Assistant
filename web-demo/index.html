@@ -570,6 +570,16 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     animation: chipUp 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .hud-chip.open { display: flex; }
+  .hud-chip { position: relative; }
+  .hud-more {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: none; justify-content: center; align-items: flex-end;
+    height: 38px; padding-bottom: 6px; border: none; cursor: pointer;
+    background: linear-gradient(to bottom, rgba(255,255,255,0), var(--chip-bg) 70%);
+    font: inherit; font-size: 11px; font-weight: 600; color: var(--ink-2);
+  }
+  .hud-more span { padding: 2px 9px; border-radius: 999px; background: rgba(24,24,27,0.07); }
+  .hud-chip.has-more .hud-more { display: flex; }
   @keyframes chipUp {
     from { opacity: 0; transform: translateY(8px) scale(0.985); }
     to { opacity: 1; transform: translateY(0) scale(1); }
@@ -1221,6 +1231,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
       </div>
     </div>
     <div class="hud-body" id="hudBody"></div>
+    <button type="button" class="hud-more" id="hudMore" aria-label="답 더 보기"><span>↓ 아래에 더 있어요</span></button>
   </div>
 
   <div class="quick-guide" id="quickGuide">처음이세요? 아래 예시를 누르거나 직접 쳐 보세요</div>
@@ -1312,6 +1323,16 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   const hudElapsed = document.getElementById("hudElapsed");
   const hudClose = document.getElementById("hudClose");
   const hudBody = document.getElementById("hudBody");
+  const hudMore = document.getElementById("hudMore");
+  function updateHudMore() {
+    const more = hudBody.scrollHeight - hudBody.clientHeight - hudBody.scrollTop > 24;
+    hudBody.closest(".hud-chip").classList.toggle("has-more", more);
+  }
+  hudBody.addEventListener("scroll", updateHudMore, { passive: true });
+  new MutationObserver(() => requestAnimationFrame(updateHudMore)).observe(hudBody, { childList: true, subtree: true, characterData: true });
+  window.addEventListener("resize", updateHudMore);
+  if (window.visualViewport) visualViewport.addEventListener("resize", updateHudMore);
+  hudMore.addEventListener("click", () => hudBody.scrollBy({ top: Math.max(60, hudBody.clientHeight - 40), behavior: "smooth" }));
 
   const chatForm = document.getElementById("chatForm");
   const chatInput = document.getElementById("chatInput");
