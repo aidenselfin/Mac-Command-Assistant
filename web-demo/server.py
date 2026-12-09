@@ -1268,7 +1268,17 @@ def last_list_paths(session: "DemoSession") -> list[str]:
     by_name = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
     names = [m.group(1).strip() for m in LIST_LINE_RE.finditer(last)]
     paths = list(dict.fromkeys(by_name[n] for n in names if n in by_name))
-    return paths if len(paths) >= 2 else []
+    if len(paths) >= 2:
+        return paths
+    # 'txt 파일 몇 개야?'처럼 개수만 답해 목록이 없으면 직전 질문의 확장자로 가리킨 파일을 잡는다(실측: 6개만 읽고 요약 없이 끝남).
+    prev_user = next((h["content"] for h in reversed(session.history) if h["role"] == "user"), "")
+    exts = {e.lower() for e in re.findall(r"(?<![A-Za-z0-9_.])\.?([A-Za-z0-9]{2,4})(?![A-Za-z0-9])", prev_user)}
+    exts &= {posixpath.splitext(n)[1][1:].lower() for n in by_name}
+    if len(exts) == 1:
+        ext = exts.pop()
+        paths = sorted(p for n, p in by_name.items() if n.lower().endswith("." + ext))
+        return paths if len(paths) >= 2 else []
+    return []
 
 
 # '영수증 찾아줘'로 목록이 여럿 나온 뒤 '그거 열어줘'라고만 하면 AI는 하나만 골라 열었다(실측 4/4).
