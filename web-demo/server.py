@@ -693,9 +693,10 @@ class DemoSession:
             p = args["path"]
             if p not in self.fs:
                 return {"error": f"파일을 찾을 수 없습니다: {p}"}
+            freed = file_size_bytes(self.fs[p])
             del self.fs[p]
             self.last_changed_paths = []
-            msg = f"삭제 완료: {posixpath.basename(p)} (Undo 버튼으로 바로 복원할 수 있습니다)"
+            msg = f"삭제 완료: {posixpath.basename(p)}, {format_size(freed)} 확보 (Undo 버튼으로 바로 복원할 수 있습니다)"
         elif action in ("move_file", "rename_file"):
             src, dst = args["source"], args["destination"]
             if src not in self.fs:
@@ -712,12 +713,14 @@ class DemoSession:
             msg = f"폴더 생성 완료: {p}"
         elif action == "batch_delete_files":
             deleted = []
+            freed = 0
             for p in args["paths"]:
                 if p in self.fs:
+                    freed += file_size_bytes(self.fs[p])
                     del self.fs[p]
                     deleted.append(posixpath.basename(p))
             self.last_changed_paths = []
-            msg = f"일괄 삭제 완료: {len(deleted)}개 파일 삭제됨 (Undo 버튼으로 한 번에 복원할 수 있습니다)"
+            msg = f"일괄 삭제 완료: {len(deleted)}개 파일, {format_size(freed)} 확보 ({', '.join(deleted)}) (Undo 버튼으로 한 번에 복원할 수 있습니다)"
         elif action == "organize_files":
             created_dirs: list[str] = []
             moved_paths: list[str] = []
@@ -1005,7 +1008,10 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 9. 이 웹 체험판에는 파일 열기(앱으로 띄우기)와 형식 변환(hwp→pdf 등)이 없다. '열어줘'·'보여줘'는 read_file로 읽기만 하면 화면에 원문이 그대로 나가니 답은 짧게 한다. 형식 변환 요청이면 "형식 변환은 Mac 앱에서만 되고 이 체험판에는 없어요"라고 알린다.
 10. 무엇을 할 수 있냐고 물으면 "다운로드 폴더의 파일을 찾고, 읽고 요약하고, 옮기고, 정리하고, 지울 수 있어요. 바꾸는 작업은 승인 뒤에 실행하고 되돌릴 수 있어요."처럼 사용자 입장에서 답한다. 내부 규칙·도구 이름은 말하지 않는다.
 11. 되돌려 달라는 요청이면 "화면의 '되돌리기' 버튼을 누르면 바로 복원돼요"라고 안내한다. 대화 기록의 [사용자가 승인함] 같은 줄은 실제로 일어난 일이다.
-12. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
+12. 어떤 AI 모델이냐고 물으면 "Symbio는 OpenAI의 공개 모델 gpt-oss-120b를 Groq 서버로 불러 쓰고, 실행은 코드의 안전 장치가 맡아요"처럼 사실대로 답한다.
+13. '점심 뭐 먹었어?', '카페에서 얼마 썼어?'처럼 사용자 자신의 일을 물으면 관련 파일(영수증·회의록 등)을 read_file로 읽고 그 내용으로 답한다.
+14. 두 파일을 비교하라고 하면 날짜만 말하지 말고 각 파일에만 있는 구체적인 항목을 짚는다.
+15. 항상 존댓말로, 짧고 명확하게 답한다(보통 3줄 이내). 존재하지 않는 파일을 지어내지 않는다."""
 
 MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_file", "rename_file", "create_directory"}
 
@@ -1124,6 +1130,8 @@ def clean_reply(text: str) -> str:
     text = re.sub(r"```[a-zA-Z]*\n?", "", text)
     text = text.replace("**", "").replace("__", "").replace("`", "")
     text = re.sub(r"^#{1,6}\s*", "", text, flags=re.M)
+    text = text.replace("\u202f", " ").replace("\u00a0", " ").replace("\u2011", "-")
+    text = re.sub(r"(?<![\w.])/Downloads/(?=\S)", "", text)  # 답에서는 파일 이름만 보여 준다
     text = text.replace("[파일] ", "").replace("[폴더] ", "").replace(" [중복 사본]", " (중복 사본)")
     return re.sub(r"[ \t]+\n", "\n", text).strip()
 
