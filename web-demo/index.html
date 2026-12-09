@@ -1491,7 +1491,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
     const data = await res.json().catch(() => ({ error: res.status >= 500 ? offlineMsg : "응답을 읽지 못했어요. 다시 눌러 주세요." }));
     if (!res.ok) {
       const e = new Error(data.error || `HTTP ${res.status}`);
-      e.soft = res.status === 429;  // 한도·연타 안내: '오류:' 없이 부드럽게 보인다
+      e.soft = res.status === 429 || res.status === 400;  // 한도·연타·입력 길이 안내: '오류:' 없이 부드럽게 보인다
       throw e;
     }
     return data;
@@ -1843,8 +1843,15 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   let turnStarted = false;
   let lastTurnEndAt = 0;
   let queuedText = null;
+  const MAX_CHARS = 200;  // server.py MAX_MESSAGE_CHARS와 같게
   async function sendMessage(text, fromInput = false) {
     if (!text.trim()) return;
+    // 너무 긴 명령은 보내기 전에 막는다: 보내면 입력이 지워지고 빨간 '오류:'만 남아 고장처럼 보였다.
+    if (text.trim().length > MAX_CHARS) {
+      showToast(`명령은 ${MAX_CHARS}자 안으로 줄여 주세요. (지금 ${text.trim().length}자)`);
+      if (fromInput) chatInput.focus();
+      return;
+    }
     if (busy) {
       // 입력창·음성으로 친 명령은 버리지 않고 앞 명령이 끝나면 이어서 보낸다(다시 칠 필요 없게).
       if (fromInput) { queuedText = text.trim(); showToast("앞 명령이 끝나면 이어서 보낼게요."); return; }
@@ -1891,7 +1898,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
           if (errJson && errJson.error) msg = errJson.error;
         } catch (_) {}
         const e = new Error(msg);
-        e.soft = res.status === 429;  // 한도·연타 안내
+        e.soft = res.status === 429 || res.status === 400;  // 한도·연타·입력 길이 안내
         throw e;
       }
       const reader = res.body.getReader();
