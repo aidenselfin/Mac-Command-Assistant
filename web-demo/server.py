@@ -46,9 +46,9 @@ _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
 
 # ===== 외부 공개용 사용량 보호 (로그인 없이 하루 한도만) =====
 # 한도는 환경변수로 바꿀 수 있다. 날짜는 한국 시간 기준으로 0시에 초기화된다.
-LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "1000"))       # 접속 주소당 하루 명령 수(학교 와이파이는 주소 하나를 같이 써서 전체 한도와 같게 둠)
+LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "1500"))       # 접속 주소당 하루 명령 수(학교 와이파이는 주소 하나를 같이 써서 전체 한도와 같게 둠)
 LIMIT_PER_SESSION = int(os.environ.get("DEMO_LIMIT_PER_SESSION", "60"))  # 한 화면(브라우저)당 하루 명령 수: 같은 와이파이 관객은 안 막고 한 사람이 전체 한도를 다 쓰지 않게
-LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "1000"))  # 전체 하루 명령 수(데모데이 방문자 기준, 비용은 하루 2달러 안팎)
+LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "1500"))  # 전체 하루 명령 수(관객 100명×10번 + 점검·시험 몫, 비용은 하루 3달러 안팎)
 LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "3000"))     # 전체 하루 AI 호출 수
 DATA_DIR = HERE / "data"
 QR_URL = os.environ.get("DEMO_QR_URL", "http://188.245.215.42:8790/")  # 포스터 QR 주소: 터널이 바뀌면 열린 화면이 여기로 다시 들어와 새 터널로 넘어간다

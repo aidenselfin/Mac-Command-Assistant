@@ -194,6 +194,22 @@ def approve_then_undo(base: str, sid: str, before: list | None) -> tuple[bool, s
     return True, f"  └ 승인 {dt1:.1f}초 → 되돌리기 {dt2:.1f}초, 폴더 원상복구"
 
 
+AUDIENCE_CMDS = 600  # 관객 60~100명 × 5~10번의 중간값: 남은 명령이 이보다 적으면 실패로 알린다
+
+
+def is_test_ip(ip: str) -> bool:
+    """서버 자신·로컬·부하 시험(10.9.9.x)에서 온 사용분인지."""
+    return ip in ("127.0.0.1", "::1") or ip.startswith("10.9.9.") or ip in own_ips()
+
+
+def own_ips() -> set[str]:
+    try:
+        out = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=2).stdout
+        return set(out.split())
+    except Exception:
+        return set()
+
+
 def server_limits() -> dict[str, int]:
     """서버 코드의 기본값을 읽고, 실행 중인 서버 프로세스 환경변수가 있으면 그걸 쓴다."""
     src = (HERE / "server.py").read_text(encoding="utf-8")
@@ -383,8 +399,9 @@ def main() -> int:
         b = {"cmds": 0, "llm": 0, "day": "?"}
     left_cmd = lim["DEMO_LIMIT_GLOBAL"] - b.get("cmds", 0)
     left_llm = lim["DEMO_LIMIT_LLM"] - b.get("llm", 0)
-    ok(left_cmd >= 200 and left_llm >= 400,
-       f"명령 {b.get('cmds', 0)}/{lim['DEMO_LIMIT_GLOBAL']} (남음 {left_cmd}) · AI 호출 {b.get('llm', 0)}/{lim['DEMO_LIMIT_LLM']} (남음 {left_llm}) · 1인 {lim['DEMO_LIMIT_PER_SESSION']}번",
+    test_cmds = sum(n for ip, n in b.get("ips", {}).items() if is_test_ip(ip))
+    ok(left_cmd >= AUDIENCE_CMDS and left_llm >= AUDIENCE_CMDS * 2,
+       f"명령 {b.get('cmds', 0)}/{lim['DEMO_LIMIT_GLOBAL']} (남음 {left_cmd}, 관객 몫 {AUDIENCE_CMDS} 필요) · 그중 점검·시험 {test_cmds} · AI 호출 {b.get('llm', 0)}/{lim['DEMO_LIMIT_LLM']} (남음 {left_llm}) · 1인 {lim['DEMO_LIMIT_PER_SESSION']}번",
        "quota")
 
     print("6) 서버 안정성·로그")
