@@ -9,6 +9,7 @@
 5. 남은 하루 한도
 6. 서버 로그 크기·남은 디스크·최근 5분 서버 재시작 횟수(10번 이상 = 3초 재시작 반복, 배포 몇 번은 괜찮음)
 7. 최근 10분 server.log의 관객이 본 오류(turn-error·Traceback·5xx, HEAD 501 제외)와 AI 재시도·폴백 줄 수
+   (지금 서버 프로세스가 뜬 뒤 줄만 실패로 센다. 배포 전 옛 오류는 개수만 보여 줌)
 8. AI가 모두 끊겼을 때 쓰는 녹화 답의 유사 매칭 회귀 표(네트워크 없이, --replay-only로 이것만)
 끝에 '모두 통과' 또는 실패 항목과 고치는 법을 한 줄씩 보여 준다.
 """
@@ -167,13 +168,16 @@ TIME_RE = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})\] ")
 STATUS_RE = re.compile(r'"(\w+) [^"]*" (\d{3}) ')
 
 
-def recent_errors(log: Path, minutes: int = 10, now: datetime | None = None) -> dict:
+def recent_errors(log: Path, minutes: int = 10, now: datetime | None = None,
+                  started: datetime | None = None) -> dict:
     """최근 minutes분 로그에서 관객이 본 오류와 AI 재시도 줄을 센다.
 
     요청 줄은 [HH:MM:SS]만 있고 [turn-error]·Traceback 줄은 시각이 없어 바로 앞 요청 줄의 시각을 쓴다.
     HEAD 501(링크 미리보기)·404(엉뚱한 주소)는 관객 화면과 무관해 뺀다.
+    started(지금 서버 프로세스 시작 시각)를 주면 그 전 줄은 실패로 세지 않고 old(옛 프로세스 오류 수)에만 더한다.
+    배포 직후 이미 고친 옛 Traceback이 거짓 실패로 남지 않게 하려는 것.
     """
-    out = {"user": 0, "exc": 0, "http5": 0, "retry": 0, "last": ""}
+    out = {"user": 0, "exc": 0, "http5": 0, "retry": 0, "last": "", "old": 0}
     if not log.exists():
         return out
     now = now or datetime.now()
@@ -190,6 +194,11 @@ def recent_errors(log: Path, minutes: int = 10, now: datetime | None = None) -> 
                 t -= timedelta(days=1)
             last_t = t
         if last_t is None or last_t < since:
+            continue
+        if started is not None and last_t < started:
+            if raw.startswith(("[turn-error]", "[replay]", "Traceback")) or (
+                    m and (s := STATUS_RE.search(raw)) and s[2].startswith("5") and s[1] != "HEAD"):
+                out["old"] += 1
             continue
         if raw.startswith("[turn-error]") or raw.startswith("[replay]"):  # replay = AI 전체 장애로 녹화 답을 씀
             out["user"] += 1
@@ -309,10 +318,12 @@ def main() -> int:
        f"로그 server {sizes['server.log'] / 1e3:.0f}KB · tunnel {sizes['tunnel.log'] / 1e3:.0f}KB · 디스크 남음 {free_gb:.0f}GB", "log")
 
     print("7) 최근 10분 오류")
-    e = recent_errors(DATA / "server.log")
+    started = datetime.now().replace(microsecond=0) - timedelta(seconds=age) if age >= 0 else None
+    e = recent_errors(DATA / "server.log", started=started)
     hard = e["user"] + e["exc"] + e["http5"]
     ok(hard == 0 and e["retry"] < 10,
        f"관객 오류 {e['user']} · 예외 {e['exc']} · 5xx {e['http5']} · AI 재시도·폴백 {e['retry']}"
+       + (f" (서버 시작 {started:%H:%M:%S} 뒤만 셈, 그 전 옛 오류 {e['old']}개 제외)" if started and e["old"] else "")
        + (f"\n     마지막: {e['last']}" if e["last"] else ""), "errors")
 
     print("8) 비상 녹화 답 매칭")
