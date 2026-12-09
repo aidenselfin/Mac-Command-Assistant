@@ -1837,7 +1837,14 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
 
         total_ms = int((time.time() - started_all) * 1000)
         session.history.append({"role": "user", "content": user_text})
-        session.history.append({"role": "assistant", "content": reply_text})
+        # '회의록 요약해줘'처럼 코드가 여럿을 미리 읽은 답은 AI가 이름 없이 '11월 회의록:'으로 써서 뒤의 '그거 지워줘'를
+        # AI가 되물었다(실측). 기록에만 '- 이름 (크기)' 목록을 붙여 지시어가 읽은 파일 전부를 잡게 한다(화면 답은 그대로).
+        hist_reply = reply_text
+        if pre_targets:
+            read_list = [p for p in pre_targets[:DEICTIC_READ_MAX_FILES] if p in session.fs]
+            hist_reply += "\n\n(이번에 읽은 파일 · 뒤의 '그거'는 이 파일들만 가리킴:\n" + "\n".join(
+                f"- {posixpath.basename(p)} ({format_size(file_size_bytes(session.fs[p]))})" for p in read_list) + ")"
+        session.history.append({"role": "assistant", "content": hist_reply})
 
         result_chips = []
         seen_chips: set[str] = set()
