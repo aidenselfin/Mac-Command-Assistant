@@ -1705,6 +1705,10 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
     chatInput.value = "";
     document.getElementById("quickGuide")?.classList.add("hidden");
     symbioPopover.classList.remove("open");
+    // 이전 명령의 결과 파일 칩은 새 명령과 무관하므로 닫는다(승인 대기 중 헷갈림 방지).
+    fileBoxItems = [];
+    fileBoxStack.innerHTML = "";
+    fileBox.classList.remove("open");
 
     const hud = startHudTurn(text.trim());
     try {
