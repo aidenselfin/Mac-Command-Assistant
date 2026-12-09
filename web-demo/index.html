@@ -1055,6 +1055,10 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
   /* 휴대폰: 입력창 글자가 16px 미만이면 아이폰 사파리가 누를 때 화면을 자동 확대한다 */
   @media (pointer: coarse) {
     .command-input { font-size: 16px; }
+    /* 손가락 터치 영역: 모양은 그대로 두고 예시 버튼(26px)·보내기(30px)의 누르는 범위만 넓힌다 */
+    .quick-pill, .send-btn { position: relative; }
+    .quick-pill::after { content: ""; position: absolute; inset: -3px -2px; }
+    .send-btn::after { content: ""; position: absolute; inset: -7px -6px -7px -3px; }
   }
 </style>
 </head>
