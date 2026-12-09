@@ -46,6 +46,7 @@ _llm_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_LLM)
 # 한도는 환경변수로 바꿀 수 있다. 날짜는 한국 시간 기준으로 0시에 초기화된다.
 LIMIT_PER_NAME = int(os.environ.get("DEMO_LIMIT_PER_NAME", "15"))    # 이름당 하루 명령 수
 LIMIT_PER_IP = int(os.environ.get("DEMO_LIMIT_PER_IP", "1000"))       # 접속 주소당 하루 명령 수(학교 와이파이는 주소 하나를 같이 써서 전체 한도와 같게 둠)
+LIMIT_PER_SESSION = int(os.environ.get("DEMO_LIMIT_PER_SESSION", "60"))  # 한 화면(브라우저)당 하루 명령 수: 같은 와이파이 관객은 안 막고 한 사람이 전체 한도를 다 쓰지 않게
 LIMIT_GLOBAL_CMDS = int(os.environ.get("DEMO_LIMIT_GLOBAL", "1000"))  # 전체 하루 명령 수(데모데이 방문자 기준, 비용은 하루 2달러 안팎)
 LIMIT_GLOBAL_LLM = int(os.environ.get("DEMO_LIMIT_LLM", "3000"))     # 전체 하루 AI 호출 수
 DATA_DIR = HERE / "data"
@@ -110,7 +111,7 @@ def name_for(token: str) -> str | None:
     return _tokens.get((token or "").strip())
 
 
-def take_command_quota(name: str | None, ip: str) -> str | None:
+def take_command_quota(name: str | None, ip: str, sid: str | None = None) -> str | None:
     """명령 1건을 쓸 수 있으면 None, 한도를 넘으면 안내 문구."""
     with _usage_lock:
         b = _day_bucket()
@@ -118,9 +119,14 @@ def take_command_quota(name: str | None, ip: str) -> str | None:
             return "오늘 체험 한도가 모두 찼어요. 내일 다시 써 주세요."
         if name and b["names"].get(name, 0) >= LIMIT_PER_NAME:
             return f"한 사람당 하루 {LIMIT_PER_NAME}번까지 체험할 수 있어요."
+        sids = b.setdefault("sids", {})
+        if sid and sids.get(sid, 0) >= LIMIT_PER_SESSION:
+            return f"한 사람당 하루 {LIMIT_PER_SESSION}번까지 체험할 수 있어요. 다른 분께도 기회를 나눠 주세요!"
         if b["ips"].get(ip, 0) >= LIMIT_PER_IP:
             return "이 네트워크에서 오늘 쓸 수 있는 횟수를 다 썼어요."
         b["cmds"] += 1
+        if sid:
+            sids[sid] = sids.get(sid, 0) + 1
         if name:
             b["names"][name] = b["names"].get(name, 0) + 1
         b["ips"][ip] = b["ips"].get(ip, 0) + 1
@@ -1491,7 +1497,8 @@ class DemoHandler(BaseHTTPRequestHandler):
     def _gate(self) -> str | None:
         """하루 한도를 확인한다. 통과하면 None, 막히면 응답을 보낸 뒤 사유."""
         # 이름 로그인 없이 하루 한도(접속 주소별·전체)로만 막는다.
-        reason = take_command_quota(None, self._client_ip())
+        sid = (self.headers.get("X-Session-Id") or "").strip()[:64] or None
+        reason = take_command_quota(None, self._client_ip(), sid)
         if reason:
             self._send_json({"error": reason, "quota": True}, status=429)
             return "quota"
