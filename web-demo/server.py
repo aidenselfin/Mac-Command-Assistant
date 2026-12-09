@@ -1016,15 +1016,30 @@ MUTATING_TOOLS = {"delete_file", "batch_delete_files", "organize_files", "move_f
 # 오늘·이번 주(월~일)·지난주·이번 달을 한국 시간으로 계산해 지침에 붙인다.
 # 늘 붙이면 '아메리카노 한 잔에 얼마야?'가 영수증을 안 읽고 일반 가격을 답했다(8/8). 기간 말이 있을 때만 붙인다.
 PERIOD_RE = r"(이번|지난|저번|다음)\s*(주|달)|이번\s*월|지난\s*월|오늘|어제|그저께|this\s+(week|month)|last\s+(week|month)|today|yesterday"
-def _date_context() -> str:
+def _date_context(fs: dict[str, dict[str, Any]] | None = None) -> str:
     from datetime import timedelta, timezone
     today = datetime.now(timezone(timedelta(hours=9))).date()
     wd = "월화수목금토일"
     mon = today - timedelta(days=today.weekday())
     f = lambda d: f"{d.isoformat()}({wd[d.weekday()]})"
-    return (f"[오늘 날짜(한국 시간)] {f(today)}. 이번 주 {f(mon)}~{f(mon + timedelta(days=6))}, "
+    text = (f"[오늘 날짜(한국 시간)] {f(today)}. 이번 주 {f(mon)}~{f(mon + timedelta(days=6))}, "
             f"지난주 {f(mon - timedelta(days=7))}~{f(mon - timedelta(days=1))}, 이번 달 {today.year}년 {today.month}월. "
             "'이번 주·지난주·이번 달'처럼 기간을 물으면 이 범위 안 날짜의 파일만 센다.")
+    if not fs:
+        return text
+    # '지난주 파일 지워줘'가 5개 중 4개만 고르거나 '저번 주 회의록'이 사본을 빠뜨렸다(실측 2/20).
+    # 기간마다 해당 파일을 코드가 골라 붙여 AI가 날짜를 다시 세지 않게 한다.
+    first = today.replace(day=1)
+    prev_first = (first - timedelta(days=1)).replace(day=1)
+    ranges = [("오늘", today, today), ("어제", today - timedelta(days=1), today - timedelta(days=1)),
+              ("이번 주", mon, mon + timedelta(days=6)), ("지난주", mon - timedelta(days=7), mon - timedelta(days=1)),
+              ("이번 달", first, today), ("지난달", prev_first, first - timedelta(days=1))]
+    files = [(posixpath.basename(p), m["mtime"][:10]) for p, m in fs.items() if m.get("type") == "file"]
+    parts = []
+    for label, a, b in ranges:
+        names = sorted(n for n, d in files if a.isoformat() <= d <= b.isoformat())
+        parts.append(f"{label} {len(names)}개" + (f"({', '.join(names)})" if names else ""))
+    return text + "\n[기간별 파일(수정일 기준, 이 목록을 그대로 쓴다)] " + " / ".join(parts)
 
 
 def _post_chat(base: str, key: str, model: str, messages: list[dict[str, Any]], timeout: float, extra: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1742,7 +1757,7 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
         session.last_changed_paths = []
         system_content = f"{SYSTEM_PROMPT}\n\n[현재 /Downloads 파일 목록]\n{session.format_fs_summary()}"
         if re.search(PERIOD_RE, user_text, re.I):
-            system_content += "\n\n" + _date_context()
+            system_content += "\n\n" + _date_context(session.fs)
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
         for h in session.history[-6:]:
             messages.append({"role": h["role"], "content": h["content"]})
