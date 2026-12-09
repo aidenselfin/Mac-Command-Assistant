@@ -1258,6 +1258,18 @@ def undo_by_command(session: "DemoSession", user_text: str) -> bool:
             and bool(UNDO_CMD_RE.search(t)) and not UNDO_SKIP_RE.search(t))
 
 
+# 직전 답의 '- 이름 (크기)' 목록에서 파일 경로를 뽑는다. '회의록_12월 (1).txt (294B)'처럼 이름에 괄호가 있어도 크기 괄호까지 본다.
+LIST_LINE_RE = re.compile(r"^\s*[-•]\s*(.+?)\s*\(\s*\d[\d.,]*\s*(?:B|KB|MB|GB)\b", re.M)
+
+
+def last_list_paths(session: "DemoSession") -> list[str]:
+    last = next((h["content"] for h in reversed(session.history) if h["role"] == "assistant"), "")
+    by_name = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
+    names = [m.group(1).strip() for m in LIST_LINE_RE.finditer(last)]
+    paths = list(dict.fromkeys(by_name[n] for n in names if n in by_name))
+    return paths if len(paths) >= 2 else []
+
+
 # '영수증 찾아줘'로 목록이 여럿 나온 뒤 '그거 열어줘'라고만 하면 AI는 하나만 골라 열었다(실측 4/4).
 # 하나를 집지 않고 가리킨 짧은 명령이면 AI 없이 직전 목록의 파일을 모두(4개까지) 원문으로 보여 준다.
 DEICTIC_OPEN_RE = re.compile(r"\s*(그거|그것|그것들|그\s*파일들?|이거|이것|걔네|둘\s*다|다|전부|모두)\s*(좀\s*)?(다\s*|전부\s*|모두\s*)?"
@@ -1267,11 +1279,22 @@ DEICTIC_OPEN_RE = re.compile(r"\s*(그거|그것|그것들|그\s*파일들?|이�
 def deictic_open_targets(session: "DemoSession", user_text: str) -> list[str]:
     if session.pending is not None or not DEICTIC_OPEN_RE.fullmatch(user_text):
         return []
-    last = next((h["content"] for h in reversed(session.history) if h["role"] == "assistant"), "")
-    by_name = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
-    names = [m.group(1).strip() for m in re.finditer(r"^\s*[-•]\s*(.+?)\s*\(", last, re.M)]
-    paths = list(dict.fromkeys(by_name[n] for n in names if n in by_name))
-    return paths if len(paths) >= 2 else []
+    return last_list_paths(session)
+
+
+# 목록 뒤 '그거 요약해줘'·'그거 합쳐줘'는 AI가 일부만 읽거나(회의록 3개 중 2개) 안 읽은 영수증 금액을 지어냈다(13,500→12,300원).
+# 지시어로 여럿을 가리켜 내용을 다루라면 코드가 직전 목록 파일을 미리 읽어 원문을 붙여 주고, AI는 그 원문으로만 답한다.
+DEICTIC_CONTENT_RE = re.compile(r"\s*(그거|그것|그것들|그\s*파일들?|이거|이것|이것들|걔네|둘\s*다|셋\s*다|다\s|전부|모두|위에\s*(거|것|파일들?)).*"
+                                r"(요약|합쳐|합치|합계|비교|차이|얼마|총액|더해|한\s*줄)")
+DEICTIC_READ_MAX_FILES = 10
+DEICTIC_READ_MAX_CHARS = 1500  # 파일당(과제 파일 4KB를 다 넣으면 관객 몰림 때 토큰 한도를 빨리 쓴다)
+
+
+def deictic_content_targets(session: "DemoSession", user_text: str) -> list[str]:
+    t = user_text.strip()
+    if session.pending is not None or len(t) > 30 or not DEICTIC_CONTENT_RE.match(t):
+        return []
+    return last_list_paths(session)
 
 
 def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
@@ -1356,6 +1379,30 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
         if replay is not None:
             used_model = "오늘 한도 소진 · 미리 받아 둔 판단"
             sys.stderr.write(f"[replay] 전체 한도 소진 -> 녹화 답: {user_text[:40]}\n")
+
+        pre_targets = deictic_content_targets(session, user_text) if replay is None else []
+        if pre_targets:
+            blocks = []
+            for i, path in enumerate(pre_targets[:DEICTIC_READ_MAX_FILES]):
+                res = session.read_file(path)
+                body = str(res.get("content") or "").strip()
+                name = posixpath.basename(path)
+                cut = body[:DEICTIC_READ_MAX_CHARS] + ("\n…(이하 생략)" if len(body) > DEICTIC_READ_MAX_CHARS else "")
+                blocks.append(f"<<{name}>>\n{cut}")
+                step_obj = {"id": f"tool_pre_{i}", "kind": "tool", "tool": "read_file", "title": f"파일 내용 읽기 · {name}",
+                            "subtitle": "직전 목록 · 자동 실행", "status": "auto_ok", "detail": "읽기 자동 실행 완료"}
+                send_event("step_start", {**step_obj, "status": "running"})
+                send_event("step_done", step_obj)
+                steps.append(step_obj)
+                trace.append({"tool": "read_file", "args": {"path": path}, "status": "auto_ok", "detail": "읽기 자동 실행 완료"})
+                touched_files.append(path)
+                read_docs[path] = body
+            more = len(pre_targets) - DEICTIC_READ_MAX_FILES
+            note = f"\n(목록 {len(pre_targets)}개 중 앞의 {DEICTIC_READ_MAX_FILES}개만 읽었다. 답 끝에 나머지 {more}개는 빠졌다고 한 줄로 알려라.)" if more > 0 else ""
+            messages[-1] = {"role": "user", "content": (
+                f"{user_text}\n\n[시스템이 직전 목록의 파일 {min(len(pre_targets), DEICTIC_READ_MAX_FILES)}개를 모두 읽어 둔 원문. "
+                "'그거'는 이 파일 전부를 가리킨다. 파일을 다시 읽지 말고, 아래 원문에 있는 내용·숫자만 써서 파일마다 빠짐없이 답하라. "
+                f"원문에 없는 내용은 지어내지 마라.]{note}\n\n" + "\n\n".join(blocks))}
 
         for round_idx in range(1, 7):
             step_id = f"llm_{round_idx}"
