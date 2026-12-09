@@ -359,6 +359,7 @@ class DemoSession:
         self.lock = threading.Lock()
         self.guard_lock = threading.Lock()
         self.in_flight = False
+        self.used = False  # 이 서버 실행 중 명령을 한 번이라도 받았는지(재시작 안내용, 초기화해도 유지)
         self.last_turn_finished_at = 0.0
         self.fs: dict[str, dict[str, Any]] = initial_fs()
         self.undo_stack: list[dict[str, Any]] = []
@@ -378,7 +379,13 @@ class DemoSession:
                 wait = max(0.5, SESSION_COOLDOWN_SEC - elapsed)
                 return f"잠시 후 다시 시도해 주세요 (연타 방지: {wait:.1f}초 대기)."
             self.in_flight = True
+            self.used = True
             return None
+
+    def cancel_turn(self) -> None:
+        """시작하지 못한 차례를 되돌린다(연타 대기 시간은 남기지 않음)."""
+        with self.guard_lock:
+            self.in_flight = False
 
     def end_turn(self) -> None:
         with self.guard_lock:
@@ -681,6 +688,8 @@ class DemoSession:
 
     def commit_pending(self) -> dict[str, Any]:
         if not self.pending:
+            if not self.used:  # 명령을 보낸 적 없는 세션에서 승인을 눌렀다 = 서버가 다시 켜져 세션이 비었다
+                return {"error": "서버가 잠시 다시 켜져서 이 승인 요청이 사라졌어요. 같은 명령을 한 번 더 보내 주세요."}
             return {"error": "승인 대기 중인 작업이 없습니다."}
         req = self.pending
         self.pending = None
@@ -801,6 +810,8 @@ class DemoSession:
 
     def undo(self) -> dict[str, Any]:
         if not self.undo_stack:
+            if not self.used:
+                return {"error": "서버가 잠시 다시 켜져서 폴더가 처음 상태로 돌아갔어요. 되돌릴 작업이 없습니다."}
             return {"error": "되돌릴 작업이 없습니다."}
         item = self.undo_stack.pop()
         old_keys = set(self.fs.keys())
@@ -1576,11 +1587,13 @@ class DemoHandler(BaseHTTPRequestHandler):
             if len(text) > MAX_MESSAGE_CHARS:
                 self._send_json({"error": f"명령어는 {MAX_MESSAGE_CHARS}자 이내로 입력해 주세요."}, status=400)
                 return
-            if self._gate():
-                return
+            # 연타·중복으로 거절된 요청이 하루 한도를 깎지 않게 세션 확인을 먼저 한다.
             reject_reason = sess.try_begin_turn()
             if reject_reason:
                 self._send_json({"error": reject_reason}, status=429)
+                return
+            if self._gate():
+                sess.cancel_turn()
                 return
             try:
                 res = run_agent_turn(sess, text)
@@ -1600,11 +1613,13 @@ class DemoHandler(BaseHTTPRequestHandler):
             if len(text) > MAX_MESSAGE_CHARS:
                 self._send_json({"error": f"명령어는 {MAX_MESSAGE_CHARS}자 이내로 입력해 주세요."}, status=400)
                 return
-            if self._gate():
-                return
+            # 연타·중복으로 거절된 요청이 하루 한도를 깎지 않게 세션 확인을 먼저 한다.
             reject_reason = sess.try_begin_turn()
             if reject_reason:
                 self._send_json({"error": reject_reason}, status=429)
+                return
+            if self._gate():
+                sess.cancel_turn()
                 return
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -1662,6 +1677,7 @@ class DemoHandler(BaseHTTPRequestHandler):
         if self.path == "/api/quick-move":
             path = (body.get("path") or "").strip()
             with sess.lock:
+                sess.used = True
                 res = sess.quick_move_to_archive(path)
                 sess.note("[파일 칩으로 보관함 이동] " + str(res.get("message") or res.get("error") or ""))
                 self._send_json({

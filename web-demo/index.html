@@ -1348,8 +1348,10 @@ function showLogin() { var el = document.getElementById("demoLogin"); if (!el) {
       headers: { "X-Session-Id": sid, "X-Demo-Token": demoToken(), "Content-Type": "application/json" },
     };
     if (body) opts.body = JSON.stringify(body);
-    const res = await fetch(path, opts);
-    const data = await res.json().catch(() => ({ error: "응답 파싱 실패" }));
+    const offlineMsg = "서버와 연결이 잠시 끊겼어요. 잠시 뒤 다시 눌러 주세요.";
+    let res;
+    try { res = await fetch(path, opts); } catch (_) { throw new Error(offlineMsg); }
+    const data = await res.json().catch(() => ({ error: res.status >= 500 ? offlineMsg : "응답을 읽지 못했어요. 다시 눌러 주세요." }));
     if (res.status === 401 && data.login_required) showLogin();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
