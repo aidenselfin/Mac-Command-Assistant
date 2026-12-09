@@ -1736,7 +1736,7 @@ document.addEventListener("submit", function (e) { if (window.__symbioReady || e
         const uBtn = document.createElement("button");
         uBtn.type = "button";
         uBtn.className = "btn-undo-inline";
-        uBtn.textContent = "방금 작업 되돌리기 (Undo)";
+        uBtn.textContent = "실행 취소 (방금 작업 되돌리기)";
         uBtn.addEventListener("click", async () => {
           uBtn.disabled = true;
           await doUndo();

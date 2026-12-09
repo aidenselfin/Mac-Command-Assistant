@@ -685,7 +685,7 @@ class DemoSession:
             freed = file_size_bytes(self.fs[p])
             del self.fs[p]
             self.last_changed_paths = []
-            msg = f"삭제 완료: {posixpath.basename(p)}, {format_size(freed)} 확보 (Undo 버튼으로 바로 복원할 수 있습니다)"
+            msg = f"삭제 완료: {posixpath.basename(p)}, {format_size(freed)} 확보 ('실행 취소'를 누르거나 ‘방금 거 되돌려’라고 치면 바로 복원됩니다)"
         elif action in ("move_file", "rename_file"):
             src, dst = args["source"], args["destination"]
             if src not in self.fs:
@@ -709,7 +709,7 @@ class DemoSession:
                     del self.fs[p]
                     deleted.append(posixpath.basename(p))
             self.last_changed_paths = []
-            msg = f"일괄 삭제 완료: {len(deleted)}개 파일, {format_size(freed)} 확보 ({', '.join(deleted)}) (Undo 버튼으로 한 번에 복원할 수 있습니다)"
+            msg = f"일괄 삭제 완료: {len(deleted)}개 파일, {format_size(freed)} 확보 ({', '.join(deleted)}) ('실행 취소'를 누르거나 ‘방금 거 되돌려’라고 치면 한 번에 복원됩니다)"
         elif action == "organize_files":
             created_dirs: list[str] = []
             moved_paths: list[str] = []
@@ -728,7 +728,7 @@ class DemoSession:
                     self.fs[dst] = entry
                     moved_paths.append(dst)
             self.last_changed_paths = created_dirs + moved_paths
-            msg = f"정리 완료: {len(moved_paths)}개 파일을 분류해 옮겼습니다 (새 폴더 {len(created_dirs)}개 생성, Undo로 한 번에 되돌리기 가능)"
+            msg = f"정리 완료: {len(moved_paths)}개 파일을 분류해 옮겼습니다 (새 폴더 {len(created_dirs)}개 생성, '실행 취소'나 ‘방금 거 되돌려’로 한 번에 되돌릴 수 있음)"
         else:
             return {"error": f"지원하지 않는 작업: {action}"}
 
@@ -1001,7 +1001,7 @@ SYSTEM_PROMPT = """너는 macOS 파일 작업 AI 비서 'Symbio'의 웹 체험�
 8. 화면은 글자를 그대로 보여 주므로 마크다운(**굵게**, 코드 블록, 표, 제목 #)을 쓰지 않는다. 목록이 필요하면 줄마다 '- '로 시작한다.
 9. 이 웹 체험판에는 파일 열기(앱으로 띄우기)와 형식 변환(hwp→pdf 등)이 없다. '열어줘'·'보여줘'는 read_file로 읽기만 하면 화면에 원문이 그대로 나가니 답은 짧게 한다. 형식 변환 요청이면 "형식 변환은 Mac 앱에서만 되고 이 체험판에는 없어요"라고 알린다.
 10. 무엇을 할 수 있냐고 물으면 "다운로드 폴더의 파일을 찾고, 읽고 요약하고, 옮기고, 정리하고, 지울 수 있어요. 바꾸는 작업은 승인 뒤에 실행하고 되돌릴 수 있어요."처럼 사용자 입장에서 답한다. 내부 규칙·도구 이름은 말하지 않는다.
-11. 되돌려 달라는 요청이 여기까지 왔으면(되돌릴 작업이 없거나 질문인 경우) 화면 위 '실행 취소' 버튼을 누르거나 "방금 거 되돌려"라고 치면 복원된다고 안내한다. 대화 기록의 [사용자가 승인함] 같은 줄은 실제로 일어난 일이다.
+11. 되돌려 달라는 요청이 여기까지 왔으면(되돌릴 작업이 없거나 질문인 경우) 화면 위 '실행 취소' 버튼을 누르거나 ‘방금 거 되돌려’라고 치면 복원된다고 안내한다. 대화 기록의 [사용자가 승인함] 같은 줄은 실제로 일어난 일이다.
 12. 어떤 AI 모델이냐고 물으면 "Symbio는 OpenAI의 공개 모델 gpt-oss(평소 120b, 붐비면 20b)를 Groq 서버로 불러 쓰고, 실행은 코드의 안전 장치가 맡아요"처럼 사실대로 답한다.
 13. '점심 뭐 먹었어?', '카페에서 얼마 썼어?'처럼 사용자 자신의 일을 물으면 관련 파일(영수증·회의록 등)을 read_file로 읽고 그 내용으로 답한다.
 14. 두 파일을 비교하라고 하면 날짜만 말하지 말고 각 파일에만 있는 구체적인 항목을 짚는다.
@@ -1258,6 +1258,22 @@ def undo_by_command(session: "DemoSession", user_text: str) -> bool:
             and bool(UNDO_CMD_RE.search(t)) and not UNDO_SKIP_RE.search(t))
 
 
+# '영수증 찾아줘'로 목록이 여럿 나온 뒤 '그거 열어줘'라고만 하면 AI는 하나만 골라 열었다(실측 4/4).
+# 하나를 집지 않고 가리킨 짧은 명령이면 AI 없이 직전 목록의 파일을 모두(4개까지) 원문으로 보여 준다.
+DEICTIC_OPEN_RE = re.compile(r"\s*(그거|그것|그것들|그\s*파일들?|이거|이것|걔네|둘\s*다|다|전부|모두)\s*(좀\s*)?(다\s*|전부\s*|모두\s*)?"
+                             r"(열어|보여|읽어)\s*(줘|주세요|줄래|봐|봐줘)?\s*[.!~?]*\s*")
+
+
+def deictic_open_targets(session: "DemoSession", user_text: str) -> list[str]:
+    if session.pending is not None or not DEICTIC_OPEN_RE.fullmatch(user_text):
+        return []
+    last = next((h["content"] for h in reversed(session.history) if h["role"] == "assistant"), "")
+    by_name = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
+    names = [m.group(1).strip() for m in re.finditer(r"^\s*[-•]\s*(.+?)\s*\(", last, re.M)]
+    paths = list(dict.fromkeys(by_name[n] for n in names if n in by_name))
+    return paths if len(paths) >= 2 else []
+
+
 def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                    replay: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     def send_event(etype: str, payload: dict[str, Any]) -> None:
@@ -1281,6 +1297,38 @@ def run_agent_turn(session: DemoSession, user_text: str, emit: Any = None,
                 "steps": [step_obj], "summary_line": "되돌리기 1회 수행함",
                 "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
                 "used_model": "AI 호출 없음 · 바로 되돌림", "pending": None, "result_chips": [],
+                "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
+                "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
+            }
+            send_event("done", result)
+            return result
+        targets = deictic_open_targets(session, user_text)
+        if targets:
+            steps_d, trace_d, parts, chips = [], [], [], []
+            for i, path in enumerate(targets[:4]):
+                res = session.read_file(path)
+                step_obj = {"id": f"tool_open_{i}", "kind": "tool", "tool": "read_file",
+                            "title": f"파일 내용 읽기 · {posixpath.basename(path)}",
+                            "subtitle": "직전 목록 · AI 호출 없이 바로", "status": "auto_ok", "detail": "읽기 자동 실행 완료"}
+                send_event("step_start", {**step_obj, "status": "running"})
+                send_event("step_done", step_obj)
+                steps_d.append(step_obj)
+                trace_d.append({"tool": "read_file", "args": {"path": path}, "status": "auto_ok", "detail": "읽기 자동 실행 완료"})
+                parts.append(f"{posixpath.basename(path)} 내용입니다.\n\n{str(res.get('content') or '').strip()}")
+                meta = session.fs[path]
+                sz = file_size_bytes(meta)
+                chips.append({"path": path, "name": posixpath.basename(path), "mtime": meta["mtime"],
+                              "size": sz, "size_human": format_size(sz)})
+            reply_text = "\n\n".join(parts)
+            if len(targets) > 4:
+                reply_text += f"\n\n(목록 {len(targets)}개 중 앞의 4개만 보여 드렸어요. 나머지는 이름을 말해 주세요.)"
+            session.last_changed_paths = []
+            session.history.append({"role": "user", "content": user_text})
+            session.history.append({"role": "assistant", "content": reply_text})
+            result = {
+                "reply": reply_text, "trace": trace_d, "steps": steps_d, "summary_line": _summarize_steps(steps_d),
+                "total_ms": int((time.time() - started_all) * 1000), "blocked": False,
+                "used_model": "AI 호출 없음 · 직전 목록 열기", "pending": None, "result_chips": chips,
                 "files": session.snapshot_tree(), "can_undo": len(session.undo_stack) > 0,
                 "undo_label": session.undo_stack[-1]["label"] if session.undo_stack else None,
             }
