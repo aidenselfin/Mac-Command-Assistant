@@ -1297,13 +1297,20 @@ def deictic_open_targets(session: "DemoSession", user_text: str) -> list[str]:
 # 지시어로 여럿을 가리켜 내용을 다루라면 코드가 직전 목록 파일을 미리 읽어 원문을 붙여 주고, AI는 그 원문으로만 답한다.
 DEICTIC_CONTENT_RE = re.compile(r"\s*(그거|그것|그것들|그\s*파일들?|이거|이것|이것들|걔네|둘\s*다|셋\s*다|다\s|전부|모두|위에\s*(거|것|파일들?)).*"
                                 r"(요약|합쳐|합치|합계|비교|차이|얼마|총액|더해|한\s*줄)")
+# 영어 관객: 'Show me txt files' 뒤 'summarize them all'도 AI가 6개만 읽고 '읽은 파일입니다'로 끝났다(실측 1/1).
+EN_CONTENT_VERB_RE = re.compile(r"\b(summari[sz]e|summary|compare|difference|total|sum|add\s+up|combine)\b", re.I)
+EN_DEICTIC_RE = re.compile(r"\b(them|those|these|both|each|all)\b|\b(the\s+)?(total|sum)\s*\??\s*$", re.I)
+EN_STOPWORDS = {"all", "the", "a", "an", "of", "and", "file", "files", "every", "each", "both", "them", "those", "these",
+                "please", "summarize", "summarise", "summary", "compare", "total", "sum", "combine", "me", "my", "in", "up", "add"}
 DEICTIC_READ_MAX_FILES = 10
 DEICTIC_READ_MAX_CHARS = 1500  # 파일당(과제 파일 4KB를 다 넣으면 관객 몰림 때 토큰 한도를 빨리 쓴다)
 
 
 def deictic_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     t = user_text.strip()
-    if session.pending is not None or len(t) > 30 or not DEICTIC_CONTENT_RE.match(t):
+    en = (len(t) <= 40 and EN_CONTENT_VERB_RE.search(t) and EN_DEICTIC_RE.search(t)
+          and not re.search(r"\b(txt|pdf|png|jpe?g|dmg|hwp)\b", t, re.I))  # 'summarize all txt files'는 아래 이름·확장자 길
+    if session.pending is not None or not (en or (len(t) <= 30 and DEICTIC_CONTENT_RE.match(t))):
         return []
     return last_list_paths(session)
 
@@ -1318,9 +1325,9 @@ BULK_SKIP_RE = re.compile(r"(지워|삭제|옮겨|이동|폴더로|폴더에|보
 
 def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     t = user_text.strip()
-    quant = bool(BULK_QUANT_RE.search(t))
+    quant = bool(BULK_QUANT_RE.search(t)) or bool(re.search(r"\b(all|every|both|each)\b", t, re.I))
     if (session.pending is not None or len(t) > 40
-            or not BULK_VERB_RE.search(t) or BULK_SKIP_RE.search(t)
+            or not (BULK_VERB_RE.search(t) or EN_CONTENT_VERB_RE.search(t)) or BULK_SKIP_RE.search(t)
             or ("정리" in t and not re.search(r"(요약|핵심|내용)", t))):  # 'dmg 전부 정리해줘'는 폴더 정리(승인)
         return []
     names = {posixpath.basename(p): p for p, m in session.fs.items() if m["type"] == "file"}
@@ -1329,6 +1336,8 @@ def bulk_content_targets(session: "DemoSession", user_text: str) -> list[str]:
     for w in re.findall(r"[가-힣A-Za-z0-9_]+", t):
         w = re.sub(r"(을|를|은|는|이|가|도|들|파일|파일들)$", "", w) if len(w) > 2 else w
         lw = w.lower().lstrip(".")
+        if lw in EN_STOPWORDS:  # 'all'은 'ZoomInstaller'에 들어 있어 이름 조건으로 쓰면 안 된다
+            continue
         if lw in exts:
             conds.append(lambda n, e=lw: n.lower().endswith("." + e))
         elif len(w) >= 2 and any(w.lower() in n.lower() for n in names):
